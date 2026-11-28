@@ -59,7 +59,19 @@ class DiziPal : MainAPI() {
     // * Eski seciciler/zincir SILINMEDI, hepsi fallback olarak korunuyor.
     // ! 2152 ESKIDEN reddedilmisti (302 -> baska site). 2026-11-22'de 2152 artik GERCEK site:
     // ! bolumler/diziler sayfalari dolu, tam oynatma kanitli. O eski not artik gecerli degil.
-    override var mainUrl              = "https://dizipal2152.com"
+    // * 2026-11-28: dizipal2152.com kalici olarak https://dizipal1.rest'e 302 yonlendiriyor
+    // * (SAGLIK.py "YONLENDIRMEYLE GUNCELLENEBILEN" dedi). OLCUM (28.11.2026):
+    // *   dizipal2152.com -> 302 -> dizipal1.rest 200, baslik "dizipal - yabancı dizi, film ve anime izle"
+    // *   Seciciler uyuyor: /diziler grid-card-link=25, /filmler 25, /animeler 25,
+    // *   /platform/netflix 25, /kategori/bilim-kurgu 25, /bolumler episode-row-home=24.
+    // *   TAM OYNATMA KANITLI (3 ayri bolum): embed -> vod.mntplayer.com:8443 master (STREAM-INF=1)
+    // *   -> varyant (#EXTINF 205/671/378, #EXT-X-KEY=1) -> segment AES-128 -> 4162969 / 365922 /
+    // *   1733968 B, govde "00000bb46d6f6f66..." = ftyp/moof = GERCEK fMP4 VIDEO.
+    // * Yonlendirme her istekte 302 urettigi ve HTTP istemcileri https/http arasi yonlendirmede
+    // * referer/cerez kaybettigi icin dogrudan son adres kullaniliyor.
+    // ! CloudStream'in gomulu "dizipal" eklentisi hala dizipal.rest kullaniyor; o BASKA bir site
+    // ! degil, ayni servisin farkli adi. Buradaki eklenti kendi adresini kullanmaya devam eder.
+    override var mainUrl              = "https://dizipal1.rest"
     override var name                 = "DiziPal"
     override val hasMainPage          = true
     override var lang                 = "tr"
@@ -127,11 +139,13 @@ class DiziPal : MainAPI() {
                 document.select("div.episodes-list-grid > a.episode-list-item").mapNotNull { it.sonBolumler() }
             }
         } else {
+            // * 2026-11-28: ana sayfa "/" icin yeni kart turleri (homepage-card / trend-card).
+            val anaSayfaKartlari = document.select("a.homepage-card, a.trend-card")
             val yeniKartlar = document.select("article.grid-card > a.grid-card-link")
-            if (yeniKartlar.isNotEmpty()) {
-                yeniKartlar.mapNotNull { it.dizilerYeni() }
-            } else {
-                document.select("ul.content-grid > li").mapNotNull { it.diziler() }
+            when {
+                anaSayfaKartlari.isNotEmpty() -> anaSayfaKartlari.mapNotNull { it.anaSayfaKarti() }
+                yeniKartlar.isNotEmpty()      -> yeniKartlar.mapNotNull { it.dizilerYeni() }
+                else                          -> document.select("ul.content-grid > li").mapNotNull { it.diziler() }
             }
         }
 
@@ -141,6 +155,59 @@ class DiziPal : MainAPI() {
     // * 2026-11-22 YENI TASARIM (dizipal1.rest): <a class="episode-row-home" href=".../dizi/<slug>/<N>-sezon/<N>-bolum">
     // *   <div class="episode-row-info"><span class="episode-row-title">Dexter: Resurrection</span>
     // *   <span class="episode-row-detail">2. Sezon 3. Bölüm</span></div></a>
+    // * 2026-11-28 YENI TASARIM (dizipal1.rest ANA SAYFA "/"): icerik artik
+    // * <a class="homepage-card"> ve <a class="trend-card"> kartlariyla geliyor; "article.grid-card"
+    // * YOK (olculdu: "/" -> grid-card-link=0, homepage-card=30, trend-card=16, episode-row-home=20).
+    // * Bu yol ESKI secicileri SILMEZ; once yeni kartlara bakar, bos ise eskisine duser.
+    private fun Element.anaSayfaKarti(): SearchResponse? {
+        val title = this.selectFirst("h3.homepage-card-title, h3.trend-card-title, h3.grid-card-title")?.text()?.trim()
+            ?: this.selectFirst("img")?.attr("alt")?.trim()?.takeIf { it.isNotBlank() }
+            ?: return null
+        val href  = fixUrlNull(this.attr("href")) ?: return null
+        val img   = this.selectFirst("img")
+        val posterUrl = fixUrlNull(
+            img?.attr("data-src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") } ?: img?.attr("src")
+        )
+        val puan = this.selectFirst("span.meta-rating, span.grid-card-rating")?.text()
+            ?.let { Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')?.toDoubleOrNull() }
+        val yil  = this.selectFirst("time.meta-year, time.grid-card-year")?.attr("datetime")?.toIntOrNull()
+            ?: this.selectFirst("time.meta-year, time.grid-card-year")?.text()?.trim()?.toIntOrNull()
+
+        return newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
+            this.posterUrl = posterUrl
+            this.year      = yil
+            if (puan != null && puan > 0.0) this.score = Score.from10(puan)
+        }
+    }
+
+    // * 2026-11-28 YENI TASARIM (dizipal1.rest FILM DETAY /film/<slug>):
+    // *   <h1 class="detail-title">...</h1>  (eski h1.series-title FILM sayfasinda YOK)
+    // *   <div class="series-meta-mobile"><span class="meta-imdb">★ 7.3</span><span>1987</span><span>Film</span></div>
+    // *   <div class="detail-tags"><a class="detail-tag">Aksiyon</a>...</div>
+    // *   <p class="detail-summary">...</p>   (eski p.series-summary FILM sayfasinda YOK)
+    // * ESKI seciciler korunuyor.
+    private fun Element.filmTitle(): String? =
+        this.selectFirst("h1.detail-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: this.selectFirst("h1.series-title, h1.movie-title")?.text()?.trim()
+
+    private fun Element.filmYil(): Int? =
+        this.selectFirst("div.series-meta-mobile")?.text()?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
+            ?: this.selectFirst("meta[property=og:image:alt]")?.attr("content")
+                ?.let { Regex("\\((\\d{4})\\)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+            ?: this.selectFirst("meta[property=og:title]")?.attr("content")
+                ?.let { Regex("\\((\\d{4})\\)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+
+    private fun Element.filmOzet(): String? =
+        this.selectFirst("p.detail-summary")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: this.selectFirst("p.series-summary")?.text()?.trim()?.takeIf { it.isNotBlank() }
+
+    private fun Element.filmEtiketler(): List<String> =
+        this.select("div.detail-tags a.detail-tag").map { it.text().trim() }.filter { it.isNotEmpty() }
+
+    private fun Element.filmPuan(): Score? =
+        this.selectFirst("span.meta-imdb")?.text()
+            ?.let { Score.from10(Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')) }
+
     private fun Element.sonBolumlerYeni(): SearchResponse? {
         val name    = this.selectFirst(".episode-row-title")?.text()?.trim() ?: return null
         val detay   = this.selectFirst(".episode-row-detail")?.text()?.trim().orEmpty()
@@ -292,6 +359,11 @@ class DiziPal : MainAPI() {
     // *   <span class="label">IMDB Puanı</span><span class="value">★ 8.5</span>
     // *   <span class="label">Yapım Yılı</span><time class="value" datetime="2025">2025</time>
     // * Eski div.info-row secicileri KORUNUYOR (eski adresler icin geriye uyumlu).
+    // * 2026-11-28 OLCUM (dizipal1.rest): bu adreste "Yapım Yılı" series-data-item'i VAR ve degeri
+    // * <time class="value" datetime="1981">1981</time>. Yani 23.11'deki "Yapım Yılı YOK" notu ARTIK
+    // * GECERSIZ. Asil hata baska yerdeydi: asagidaki IMDB/puan okumasi artik calismiyordu, cunku
+    // * degerin ilk metni sadece yildiz karakteri ("★ 7.0" -> once "★") oldugu icin Score.from10 null
+    // * donuyordu. Puan artik .value'nun TAM metninden okunuyor, eski yollar korunuyor.
     fun veriSatiri(etiket: String): String? =
         document.select("div.series-data-item").firstOrNull {
             it.selectFirst("span.label")?.text()?.contains(etiket, ignoreCase = true) == true
@@ -301,22 +373,30 @@ class DiziPal : MainAPI() {
     // * Gercek label'lar: IMDB Puanı / İzlenme Sayısı / Tür / Durum / Platform / Eklenme Tarihi.
     // * Yil bilgisi yalnizca <meta property="og:image:alt" content="Jack Hunter izle (2008) | dizipal">
     // * alaninda duruyor; oradan cikariyoruz. Eski yollar KORUNUYOR.
+    // * ! 2026-11-28 DUZELTME: yukaridaki 23.11 notu YANLISTI. "Yapım Yılı" item'i VAR
+    // * ! (<time class="value" datetime="1981">1981</time>) ve ilk satir onu zaten okuyor.
     val year = veriSatiri("Yapım Yılı")?.let { Regex("(\\d{4})").find(it)?.value?.toIntOrNull() }
-        ?: document.selectFirst("meta[property=og:image:alt]")?.attr("content")
-            ?.let { Regex("\\((\\d{4})\\)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
-        ?: document.selectFirst("meta[property=og:title]")?.attr("content")
-            ?.let { Regex("\\((\\d{4})\\)").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        ?: document.filmYil()
         ?: document.selectFirst("div.info-row:contains(Yıl) span.info-value")?.text()?.trim()?.toIntOrNull()
     // * 2026-11-23: aciklama artik "p.series-summary" icinde (series-description/series-plot YOK).
-    val description = document.selectFirst("p.series-summary")?.text()?.trim()?.takeIf { it.isNotBlank() }
+    // * 2026-11-28: FILM sayfasinda summary "p.detail-summary" icinde (olculdu, ikisi de denenir).
+    val description = document.filmOzet()
         ?: document.selectFirst("p.series-description")?.text()?.trim()
         ?: document.selectFirst("p.series-plot, div.series-plot, section.series-plot")?.text()?.trim()
     // * IMDB puani: <div class="info-row"><span class="info-label">IMDB</span><span class="info-value">8.7</span>
-    val score = (veriSatiri("IMDB") ?: document.selectFirst("div.info-row:contains(IMDB) span.info-value")?.text()?.trim())
-        ?.let { Score.from10(Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')) }
+    // * 2026-11-28 DUZELTME: series-data-item degeri "<span class="star">★</span> 7.0" seklinde;
+    // * once span.value'nun TAM metni denenir (eski hali sadece "★" ile Score.from10 -> null idi).
+    val score = document.select("div.series-data-item").firstOrNull {
+        it.selectFirst("span.label")?.text()?.contains("IMDB", ignoreCase = true) == true
+    }?.selectFirst("span.value")?.text()?.trim()?.let { Score.from10(Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')) }
+        ?: document.filmPuan()
+        ?: (veriSatiri("IMDB") ?: document.selectFirst("div.info-row:contains(IMDB) span.info-value")?.text()?.trim())
+            ?.let { Score.from10(Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')) }
     
     // "Kategoriler" altındaki tüm <a> tag'lerini çekip listeye çeviriyoruz
+    // * 2026-11-28: FILM sayfasinda etiketler "div.detail-tags a.detail-tag" icinde.
     val tags = document.select("div.info-row:contains(Kategoriler) span.info-value.categories a").map { it.text().trim() }
+        .ifEmpty { document.filmEtiketler() }
         .ifEmpty {
             veriSatiri("Tür")?.split(",", "/")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         }
@@ -392,7 +472,9 @@ class DiziPal : MainAPI() {
     } else {
         // Film detay sayfası HTML'i elimizde olmadığı için en olası selector'ları fallback ile yazdım.
         // Gerekirse og:title meta tag'inden de çekebilirsin.
-        val title = document.selectFirst("h1.series-title, h1.movie-title")?.text()?.trim() 
+        // * 2026-11-28 OLCUM (dizipal1.rest /film/akbaba-operasyonu): baslik <h1 class="detail-title">
+        // * ("Akbaba Operasyonu izle"). Eski h1.series-title FILM sayfasinda YOK (0 adet).
+        val title = document.filmTitle()?.takeIf { it.isNotEmpty() }
             ?: document.selectFirst("meta[property=og:title]")?.attr("content")?.substringBefore(" izle")?.trim() 
             ?: ""
 
