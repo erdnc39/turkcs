@@ -83,6 +83,31 @@ class DiziPal : MainAPI() {
     // override var sequentialMainPageDelay       = 250L // ? 0.25 saniye
     // override var sequentialMainPageScrollDelay = 250L // ? 0.25 saniye
 
+    // * ========================================================================================
+    // * 2026-11-30 IKI TASARIM DESTEGI (kullanicinin "listeler bile gelmiyor" sikayeti uzerine)
+    // * SORUN: dizipal1.rest YENI tasarim, dizipal2162.com ESKI tasarim. Iki tasarimin HTML'i
+    // *   TAMAMEN farkli. v136 yalnizca YENI tasarimin secicilerini biliyordu; adres eski
+    // *   tasarima donecek olursa eklenti 0 kart dondurur ve kullanici "liste bos" gorur.
+    // *   Artik her iki tasarim da destekleniyor: hangi HTML geldiyse ona gore kart okunur.
+    // * OLCUM (2026-11-30, ham TLS + gercek tarayici, Chrome UA):
+    // *   dizipal1.rest  /bolumler 200/75623B  episode-row-home=24
+    // *                  /diziler  200/92254B  grid-card-link=25
+    // *   dizipal2162.com/bolumler 200/56384B  a.episode-list-item=24 (.ep-title + .ep-info)
+    // *                  /diziler  200/79084B  ul.content-grid > li > a.card-link > h3.card-title
+    // *                  detay     200/58836B  div.detail-episode-item-wrap > a.detail-episode-item
+    // *                  /ajax-search?q=over 200 -> {"success":true,"results":[...]}
+    // * ESKI seciciler SILINMEDI; yeni seciciler once denenir, bos ise eskisine dusulur.
+    // * ========================================================================================
+    // * 2026-11-30: ESKI TASARIM ADRESI (yedek). mainUrl her zaman YENI tasarim olarak kalir;
+    // * yalnizca yeni adres HTML vermezse/patlarsa buraya dusulur, eklenti boylece olmez.
+    private val eskiTasarimAdresi = "https://dizipal2162.com"
+
+    // * OLCULEN yollar (her iki tasarim):
+    // *   YENI (dizipal1.rest)      : /bolumler /diziler /filmler /platform/<ad> /kategori/<ad>
+    // *   ESKI (dizipal2162.com)    : /bolumler /diziler /filmler /platform/<ad>   (/kategori YOK)
+    // * ESKI tasarimda /kategori/<ad> yok; orada 404 yerine bos liste doner, bu yuzden
+    // * /kategori yollari KORUNUYOR (yeni tasarim icin gerekli) ve bos gelirse
+    // * getMainPage icinde /diziler'e dusuluyor.
     override val mainPage = mainPageOf(
         "${mainUrl}/bolumler"                                      to "Son Bölümler",
         "${mainUrl}/diziler"                                       to "Yeni Diziler",
@@ -125,31 +150,79 @@ class DiziPal : MainAPI() {
         // "${mainUrl}/diziler?kelime=&durum=&tur=21&type=&siralama=" to "Western",
     )
 
+    // * 2026-11-30 YENIDEN YAZILDI — IKI TASARIM + ADRES DUSME + HATA YUTMA
+    // * Eski halinde app.get() hatasi dogrudan firlatiliyordu: tek bir kategori patlayinca
+    // * ana sayfa komple bos/hatali gorunuyordu (kullanici: "listeler bile gelmiyor").
+    // * Artik: hata olursa bos liste donuyoruz (cokme yok) ve kategori bossa once AYNI tasarimin
+    // * genel listesine, sonra ESKI TASARIM adresine dusuluyor.
+    // * Ayrica cift tasarim secicileri: /bolumler icin a.episode-row-home (yeni) veya
+    // * a.episode-list-item (eski); listeler icin grid-card-link (yeni) veya
+    // * ul.content-grid > li (eski, icinde a.card-link + h3.card-title).
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        val document = app.get(
-            request.data,
-        ).document
-        val home     = if (request.data.contains("/bolumler")) {
-            // * 2026-11-22 YENI TASARIM: kartlar a.episode-row-home (div.episodes-grid-home icinde).
-            // * Eski a.episode-list-item hala deneniyor (eski adresler icin geriye uyumlu).
-            val yeniKartlar = document.select("div.episodes-grid-home > a.episode-row-home")
-            if (yeniKartlar.isNotEmpty()) {
-                yeniKartlar.mapNotNull { it.sonBolumlerYeni() }
-            } else {
-                document.select("div.episodes-list-grid > a.episode-list-item").mapNotNull { it.sonBolumler() }
+        val yol = request.data.removePrefix(mainUrl).removePrefix(eskiTasarimAdresi)
+
+        fun kartlariCoz(document: org.jsoup.nodes.Document): List<SearchResponse> {
+            if (yol.contains("/bolumler")) {
+                // * YENI: div.episodes-grid-home > a.episode-row-home  |  ESKI: a.episode-list-item
+                val yeni = document.select("div.episodes-grid-home > a.episode-row-home")
+                if (yeni.isNotEmpty()) return yeni.mapNotNull { it.sonBolumlerYeni() }
+                val duz = document.select("a.episode-row-home")
+                if (duz.isNotEmpty()) return duz.mapNotNull { it.sonBolumlerYeni() }
+                return document.select("a.episode-list-item").mapNotNull { it.sonBolumler() }
             }
-        } else {
-            // * 2026-11-28: ana sayfa "/" icin yeni kart turleri (homepage-card / trend-card).
+
+            // * YENI: a.homepage-card / a.trend-card / article.grid-card > a.grid-card-link
             val anaSayfaKartlari = document.select("a.homepage-card, a.trend-card")
+            if (anaSayfaKartlari.isNotEmpty()) return anaSayfaKartlari.mapNotNull { it.anaSayfaKarti() }
             val yeniKartlar = document.select("article.grid-card > a.grid-card-link")
-            when {
-                anaSayfaKartlari.isNotEmpty() -> anaSayfaKartlari.mapNotNull { it.anaSayfaKarti() }
-                yeniKartlar.isNotEmpty()      -> yeniKartlar.mapNotNull { it.dizilerYeni() }
-                else                          -> document.select("ul.content-grid > li").mapNotNull { it.diziler() }
+            if (yeniKartlar.isNotEmpty()) return yeniKartlar.mapNotNull { it.dizilerYeni() }
+            // * ESKI: ul.content-grid > li > a.card-link > h3.card-title
+            return document.select("ul.content-grid > li").mapNotNull { it.diziler() }
+        }
+
+        // 1) Normal adres (mainUrl + yol)
+        val birinciUrl = if (page > 1) {
+            val ayrac = if (yol.contains("?")) "&" else "?"
+            "$mainUrl$yol${ayrac}sayfa=$page"
+        } else "$mainUrl$yol"
+
+        try {
+            val document = app.get(birinciUrl).document
+            val kartlar  = kartlariCoz(document)
+            if (kartlar.isNotEmpty()) return newHomePageResponse(request.name, kartlar, hasNext = false)
+            Log.w("DZP", "getMainPage: $birinciUrl -> 0 kart (yeni tasarim), yedek yollar deneniyor")
+        } catch (e: Exception) {
+            Log.e("DZP", "getMainPage: $birinciUrl alinamadi -> ${e.message}")
+        }
+
+        // 2) /kategori/<ad> gibi yalnizca YENI tasarimda olan yollarda genel listeye dus
+        if (yol.contains("/kategori/") || yol.contains("/platform/")) {
+            val genelYol = if (yol.contains("/filmler")) "/filmler" else "/diziler"
+            try {
+                val document = app.get("$mainUrl$genelYol").document
+                val kartlar  = kartlariCoz(document)
+                if (kartlar.isNotEmpty()) return newHomePageResponse(request.name, kartlar, hasNext = false)
+            } catch (e: Exception) {
+                Log.e("DZP", "getMainPage: $mainUrl$genelYol alinamadi -> ${e.message}")
             }
         }
 
-        return newHomePageResponse(request.name, home, hasNext=false)
+        // 3) ESKI TASARIM adresi
+        if (eskiTasarimAdresi.isNotBlank() && eskiTasarimAdresi != mainUrl) {
+            try {
+                val document = app.get("$eskiTasarimAdresi$yol").document
+                val kartlar  = kartlariCoz(document)
+                if (kartlar.isNotEmpty()) {
+                    Log.d("DZP", "getMainPage: eski tasarim adresinden ${kartlar.size} kart alindi")
+                    return newHomePageResponse(request.name, kartlar, hasNext = false)
+                }
+            } catch (e: Exception) {
+                Log.e("DZP", "getMainPage: $eskiTasarimAdresi$yol alinamadi -> ${e.message}")
+            }
+        }
+
+        // * Hicbiri olmadi: cokme yerine bos liste (diger kategoriler calismaya devam etsin)
+        return newHomePageResponse(request.name, emptyList(), hasNext = false)
     }
 
     // * 2026-11-22 YENI TASARIM (dizipal1.rest): <a class="episode-row-home" href=".../dizi/<slug>/<N>-sezon/<N>-bolum">
@@ -264,12 +337,43 @@ class DiziPal : MainAPI() {
         }
     }
 
+    // * 2026-11-30 ESKI TASARIM (dizipal2162.com) — olculen DOM:
+    // *   <li class="content-card">
+    // *     <a href="/dizi/<slug>" class="card-link">
+    // *       <div class="card-poster"><img data-src="..." alt="... izle"></div>
+    // *       <div class="card-info"><h3 class="card-title">Baslik</h3>
+    // *         <div class="card-meta"><span class="card-rating">8.5</span>...</div>
+    // *       </div></a></li>
+    // * ESKI kod "div.card-info h3" ve ic ice <a> ariyordu; bu yuzden 24 kart varken 0 donuyordu.
+    // * Yeni: h3.card-title / h3 / img alt sirasiyla denenir, href once <li> sonra ic <a>'dan alinir.
     private fun Element.diziler(): SearchResponse? {
-        val title     = this.selectFirst("div.card-info h3")?.text() ?: return null
-        val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
-        val posterUrl = fixUrlNull(this.selectFirst("img")?.attr("data-src"))
+        val title = this.selectFirst("h3.card-title")?.text()?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: this.selectFirst("div.card-info h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: this.selectFirst("h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: this.selectFirst("img")?.attr("alt")?.trim()
+                ?.substringBefore(" izle")?.takeIf { it.isNotBlank() }
+            ?: return null
 
-        return newTvSeriesSearchResponse(title, href, TvType.TvSeries) { this.posterUrl = posterUrl }
+        val href = fixUrlNull(
+            this.selectFirst("a.card-link")?.attr("href")
+                ?: this.selectFirst("a")?.attr("href")
+                ?: this.attr("href")
+        ) ?: return null
+
+        val img = this.selectFirst("img")
+        val posterUrl = fixUrlNull(
+            img?.attr("data-src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                ?: img?.attr("src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+        )
+
+        val puan = this.selectFirst("span.card-rating")?.text()
+            ?.let { Regex("([0-9]+(?:[.,][0-9]+)?)").find(it)?.value?.replace(',', '.')?.toDoubleOrNull() }
+
+        return newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
+            this.posterUrl = posterUrl
+            if (puan != null && puan > 0.0) this.score = Score.from10(puan)
+        }
     }
 
     private fun DizipalSearchResult.toPostSearchResult(): SearchResponse? {
@@ -407,8 +511,14 @@ class DiziPal : MainAPI() {
     val duration: Int? = null 
 
     if (url.contains("/dizi/")) {
-        // Yeni DOM yapısında başlık h1 tag'inde class ile tutuluyor
-        val title = document.selectFirst("h1.series-title")?.text()?.trim() ?: return null
+        // * 2026-11-30 CIFT TASARIM: YENI tasarimda baslik h1.series-title, ESKI tasarimda
+        // * (dizipal2162.com) h1.detail-title. Ikisi de denenir; aksi halde eski tasarimda
+        // * load() null donup kullaniciya "dizi acilmadi" olarak yansiyordu.
+        val title = document.selectFirst("h1.series-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: document.selectFirst("h1.detail-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+            ?: document.selectFirst("meta[property=og:title]")?.attr("content")
+                ?.substringBefore(" izle")?.trim()?.takeIf { it.isNotBlank() }
+            ?: return null
 
         // * 2026-11-22 YENI TASARIM (dizipal1.rest):
         // *   div.episodes-grid#episodes-carousel > div.episode-card > a.episode-card-link
