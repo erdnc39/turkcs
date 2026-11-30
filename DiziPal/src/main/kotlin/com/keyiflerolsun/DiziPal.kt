@@ -882,6 +882,7 @@ class DiziPal : MainAPI() {
         iframeUrl: String,
         bolumUrl: String,
         chromeUa: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
         callback: (ExtractorLink) -> Unit
     ): Boolean {
         try {
@@ -957,12 +958,21 @@ class DiziPal : MainAPI() {
                 return false
             }
 
-            val mediaKok = "https://" + mediaUrl.substringAfter("//").substringBefore("/")
+            // * 2026-11-29 KOK NEDEN (cihazda oynatma basarisiz oluyordu):
+            // * Bu sunucuda video.m3u8 SADECE VIDEO icerir — ses AYRI bir gruptadir.
+            // * Olcum: video varyantinin moof'unda traf(track)=1, ses yok.
+            // *   Master'da #EXT-X-MEDIA ile audio-0.m3u8 (TR) + audio-1.m3u8 (EN) ayri listeler.
+            // * v135 bu VARYANTI player'a veriyordu -> SESSIZ video (ya da hic acilmiyor).
+            // * Ayni sekilde subs-0.m3u8 altyazi listesi de kayboluyordu.
+            // * DOGRUSU: MASTER'i vermek. Master, STREAM-INF + AUDIO="aud" + SUBTITLES="subs"
+            // * grup referanslarini tasir; ExoPlayer sesi ve altyaziyi kendisi baglar.
+            // * (Olculdu: master 630 B, application/vnd.apple.mpegurl, 1 STREAM-INF + 2 ses + 1 altyazi.)
+            val mediaKok = "https://" + masterUrl.substringAfter("//").substringBefore("/")
             callback.invoke(
                 newExtractorLink(
                     source  = this.name,
                     name    = "${this.name} [mntplayer]",
-                    url     = mediaUrl,
+                    url     = masterUrl,
                     type    = ExtractorLinkType.M3U8
                 ) {
                     this.referer = mediaKok + "/"
@@ -970,6 +980,30 @@ class DiziPal : MainAPI() {
                     this.headers = mapOf("User-Agent" to chromeUa, "Referer" to mediaKok + "/")
                 }
             )
+
+            // * Altyazi listesi (subs-N.m3u8) master'da #EXT-X-MEDIA TYPE=SUBTITLES olarak
+            // * duruyor; icindeki tek segment subs-N.vtt. Bu VTT dosyalarini ayrica kaydediyoruz
+            // * ki oynaticida altyazi secilebilsin.
+            runCatching {
+                val altyaziGruplari = Regex("""#EXT-X-MEDIA:TYPE=SUBTITLES,[^\n]*LANGUAGE="([^"]+)"[^\n]*URI="([^"]+)"""")
+                    .findAll(master.text)
+                altyaziGruplari.forEach { m ->
+                    val dil    = m.groupValues[1]
+                    val liste  = mutlakUrl(m.groupValues[2], masterUrl)
+                    val lYanit = app.get(
+                        url     = liste,
+                        headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"),
+                        referer = masterUrl
+                    )
+                    val vtt = lYanit.text.lines()
+                        .map { it.trim() }
+                        .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                    if (vtt != null) {
+                        subtitleCallback.invoke(SubtitleFile(dil, mutlakUrl(vtt, liste)))
+                    }
+                }
+            }.onFailure { Log.w("DZP-YENI", "mntplayer altyazi listesi alinamadi: ${it.message}") }
+
             return true
         } catch (e: Exception) {
             Log.e("DZP-YENI", "mntplayer zinciri hata: ${e.message}")
@@ -1020,7 +1054,7 @@ class DiziPal : MainAPI() {
 
             if (montanaIframe != null) {
                 Log.d("DZP-YENI", "montana-frame iframe » $montanaIframe")
-                if (mntPlayerLinkler(montanaIframe, data, chromeUa, callback)) return true
+                if (mntPlayerLinkler(montanaIframe, data, chromeUa, subtitleCallback, callback)) return true
                 Log.w("DZP-YENI", "mntplayer zinciri sonuc vermedi, episode-card-link yolu deneniyor")
             }
 
