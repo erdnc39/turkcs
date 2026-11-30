@@ -9,7 +9,7 @@
             "Adippe",
             "keyiflerolsun"
         ],
-        "description": "Canlı TV",
+        "description": "Canl\u0131 TV",
         "fileSize": 20480,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -29,7 +29,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "DDizi.im için Cloudstream eklentisi",
+        "description": "DDizi.im i\u00e7in Cloudstream eklentisi",
         "fileSize": 20109,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -49,7 +49,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "YabancÄ± Dizi izle, TÃ¼m yabancÄ± dizilerin yeni ve eski sezonlarÄ±nÄ± full hd izleyebileceÄŸiniz elit site.",
+        "description": "Yabanc\u00c4\u00b1 Dizi izle, T\u00c3\u00bcm yabanc\u00c4\u00b1 dizilerin yeni ve eski sezonlar\u00c4\u00b1n\u00c4\u00b1 full hd izleyebilece\u00c4\u0178iniz elit site.",
         "fileSize": 34948,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -69,7 +69,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Dizilla tüm yabancı dizileri ücretsiz olarak Türkçe Dublaj ve altyazılı seçenekleri ile 1080P kalite izleyebileceğiniz yeni nesil yabancı dizi izleme siteniz.",
+        "description": "Dizilla t\u00fcm yabanc\u0131 dizileri \u00fccretsiz olarak T\u00fcrk\u00e7e Dublaj ve altyaz\u0131l\u0131 se\u00e7enekleri ile 1080P kalite izleyebilece\u011finiz yeni nesil yabanc\u0131 dizi izleme siteniz.",
         "fileSize": 36123,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -83,35 +83,36 @@
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziMom.cs3",
         "status": 1,
-        "version": 66,
+        "version": 69,
         "name": "DiziMom",
         "internalName": "DiziMom",
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Binlerce yerli yabancÄ± dizi arÅŸivi, tÃ¼m sezonlar, kesintisiz bÃ¶lÃ¼mler. Sadece dizi izle, Dizimom heryerde seninle!",
-        "fileSize": 34839,
+        "description": "Binlerce yerli yabanc\u0131 dizi ar\u015fivi, t\u00fcm sezonlar, kesintisiz b\u00f6l\u00fcmler. Sadece dizi izle, Dizimom heryerde seninle!",
+        "fileSize": 40897,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
-            "TvSeries"
+            "TvSeries",
+            "Movie"
         ],
-        "iconUrl": "https://www.google.com/s2/favicons?domain=www.dizimom.plus&sz=%size%",
+        "iconUrl": "https://www.google.com/s2/favicons?domain=ddizimom.net&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-fa04bba31690f5cb0f15345385c70d2a29a751d6a8bf26024ed423e148abaac5"
+        "fileHash": "sha256-4b6c25804f488cee339270ffb92c7fea66681137983c4c26d54b47a2c0c1432a"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPal.cs3",
         "status": 1,
-        "version": 128,
+        "version": 137,
         "name": "DiziPal",
         "internalName": "DiziPal",
         "authors": [
             "keyiflerolsun",
             "muratcesmecioglu"
         ],
-        "description": "en yeni dizileri gÃ¼venli ve hÄ±zlÄ± ÅŸekilde sunar.",
-        "fileSize": 29678,
+        "description": "en yeni dizileri g\u00c3\u00bcvenli ve h\u00c4\u00b1zl\u00c4\u00b1 \u00c5\u0178ekilde sunar.",
+        "fileSize": 58349,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -120,20 +121,20 @@
         ],
         "iconUrl": "https://dizipal1563.com/assets/favicon/favicon-32x32.png?v=3",
         "apiVersion": 1,
-        "fileHash": "sha256-f656a0288fb2330b64eb38ede41600b1ee98671847df462ea1563b22e731ba8a"
+        "fileHash": "sha256-bfa6d37bd729fb69846b9b69277800457c5265fb6beaf580eaca12d0c618f7cb"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPalOriginal.cs3",
         "status": 1,
-        "version": 119,
+        "version": 125,
         "name": "DiziPalOriginal",
         "internalName": "DiziPalOriginal",
         "authors": [
             "keyiflerolsun",
             "muratcesmecioglu"
         ],
-        "description": "en yeni dizileri gÃ¼venli ve hÄ±zlÄ± ÅŸekilde sunar.",
-        "fileSize": 45325,
+        "description": "en yeni dizileri g\u00c3\u00bcvenli ve h\u00c4\u00b1zl\u00c4\u00b1 \u00c5\u0178ekilde sunar.",
+        "fileSize": 52138,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -142,7 +143,7 @@
         ],
         "iconUrl": "https://chessplyimages.cfd/uploads/site/favicon-32x32.png",
         "apiVersion": 1,
-        "fileHash": "sha256-ac9edc5bf0e16103f76564b3d6c20f0ee67eec52d3248b557e608b9a8823e9c2"
+        "fileHash": "sha256-60f76d1922089b6cb80a5eedf61d73bf00f674759730d249914269275dbf86c3"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPod.cs3",
@@ -153,7 +154,7 @@
         "authors": [
             "patr0n"
         ],
-        "description": "Yabancı dizi ve film izleme platformu. Altyazılı yabancı dizi ve film izle.",
+        "description": "Yabanc\u0131 dizi ve film izleme platformu. Altyaz\u0131l\u0131 yabanc\u0131 dizi ve film izle.",
         "fileSize": 23522,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -168,14 +169,14 @@
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziYou.cs3",
         "status": 1,
-        "version": 26,
+        "version": 27,
         "name": "DiziYou",
         "internalName": "DiziYou",
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Diziyou en kaliteli Türkçe dublaj ve altyazılı yabancı dizi izleme sitesidir. Güncel ve efsanevi dizileri 1080p Full HD kalitede izlemek için hemen tıkla!",
-        "fileSize": 15974,
+        "description": "Diziyou en kaliteli T\u00fcrk\u00e7e dublaj ve altyaz\u0131l\u0131 yabanc\u0131 dizi izleme sitesidir. G\u00fcncel ve efsanevi dizileri 1080p Full HD kalitede izlemek i\u00e7in hemen t\u0131kla!",
+        "fileSize": 15982,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -183,20 +184,20 @@
         ],
         "iconUrl": "https://cdn.diziyou.one/wp-content/uploads/2020/04/diziyou-favicon.png",
         "apiVersion": 1,
-        "fileHash": "sha256-5259d2d3443e93a0639c0407fc91c20f71cbad757408acaf31b4faf5ee8bab5b"
+        "fileHash": "sha256-4d779d2ee548f2498a73eff27ee401a3b6673983055d6abd12fe185cc54d3303"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/FilmMakinesi.cs3",
         "status": 1,
-        "version": 59,
+        "version": 60,
         "name": "FilmMakinesi",
         "internalName": "FilmMakinesi",
         "authors": [
             "keyiflerolsun",
             "usdogu"
         ],
-        "description": "Film Makinesi, en yeni ve en güncel filmleri sitemizde full HD kalite farkı ile izleyebilirsiniz. HD film izle denildiğinde akla gelen en kaliteli film izleme sitesi.",
-        "fileSize": 32902,
+        "description": "Film Makinesi, en yeni ve en g\u00fcncel filmleri sitemizde full HD kalite fark\u0131 ile izleyebilirsiniz. HD film izle denildi\u011finde akla gelen en kaliteli film izleme sitesi.",
+        "fileSize": 34208,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -204,7 +205,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.film&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-96c3e3784c270d960ab3207e618c3306214466a1f2225af66cd7c6fdb15b02ff"
+        "fileHash": "sha256-56cf835dc868a8c4dae921fdb89873465bc167eaa57e81b5891c17632bdc524b"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/FilmModu.cs3",
@@ -215,7 +216,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Film modun geldiyse yüksek kalitede en yeni filmleri izle, 1080p izleyebileceğiniz reklamsiz film sitesi.",
+        "description": "Film modun geldiyse y\u00fcksek kalitede en yeni filmleri izle, 1080p izleyebilece\u011finiz reklamsiz film sitesi.",
         "fileSize": 16496,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -235,7 +236,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Fullhdfilm ile en yeni vizyon filmler Full HD ve kesintisiz film sizlerle. Özgün film arşivimizle en üstün kaliteli film izle keyfini sunuyoruz.",
+        "description": "Fullhdfilm ile en yeni vizyon filmler Full HD ve kesintisiz film sizlerle. \u00d6zg\u00fcn film ar\u015fivimizle en \u00fcst\u00fcn kaliteli film izle keyfini sunuyoruz.",
         "fileSize": 28171,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -256,7 +257,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Sinema zevkini evinize kadar getirdik. Türkiye'nin lider Film sitesinde, en yeni filmleri Full HD izleyin.",
+        "description": "Sinema zevkini evinize kadar getirdik. T\u00fcrkiye'nin lider Film sitesinde, en yeni filmleri Full HD izleyin.",
         "fileSize": 40117,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -277,7 +278,7 @@
             "hexated",
             "keyiflerolsun"
         ],
-        "description": "Türkiye'nin en hızlı hd film izleme sitesi",
+        "description": "T\u00fcrkiye'nin en h\u0131zl\u0131 hd film izleme sitesi",
         "fileSize": 46560,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -298,7 +299,7 @@
         "authors": [
             "patr0n"
         ],
-        "description": "HD Film Delisi - Türkçe Filmler",
+        "description": "HD Film Delisi - T\u00fcrk\u00e7e Filmler",
         "fileSize": 64395,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -320,7 +321,7 @@
             "JustRelaxable",
             "keyiflerolsun"
         ],
-        "description": "Ä°natBox cloudstream eklentisidir. SevdiÄŸiniz yayÄ±n platformlarÄ±nÄ± ve canlÄ± maÃ§larÄ± burada bulabilirsiniz.",
+        "description": "\u00c4\u00b0natBox cloudstream eklentisidir. Sevdi\u00c4\u0178iniz yay\u00c4\u00b1n platformlar\u00c4\u00b1n\u00c4\u00b1 ve canl\u00c4\u00b1 ma\u00c3\u00a7lar\u00c4\u00b1 burada bulabilirsiniz.",
         "fileSize": 43725,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -342,7 +343,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Binlerce Film İzleme Seçeneğiyle En İyi Film İzleme Sitesi",
+        "description": "Binlerce Film \u0130zleme Se\u00e7ene\u011fiyle En \u0130yi Film \u0130zleme Sitesi",
         "fileSize": 18769,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -365,7 +366,7 @@
             "inatchii",
             "JustRelaxable"
         ],
-        "description": "RecTv APK, TÃ¼rkiyeâ€™deki en popÃ¼ler Ã‡evrimiÃ§i Medya AkÄ±ÅŸ platformlarÄ±ndan biridir. Filmlerin, CanlÄ± SporlarÄ±n, Web Dizilerinin ve Ã§ok daha fazlasÄ±nÄ±n keyfini Ã¼cretsiz Ã§Ä±karÄ±n.",
+        "description": "RecTv APK, T\u00c3\u00bcrkiye\u00e2\u20ac\u2122deki en pop\u00c3\u00bcler \u00c3\u2021evrimi\u00c3\u00a7i Medya Ak\u00c4\u00b1\u00c5\u0178 platformlar\u00c4\u00b1ndan biridir. Filmlerin, Canl\u00c4\u00b1 Sporlar\u00c4\u00b1n, Web Dizilerinin ve \u00c3\u00a7ok daha fazlas\u00c4\u00b1n\u00c4\u00b1n keyfini \u00c3\u00bccretsiz \u00c3\u00a7\u00c4\u00b1kar\u00c4\u00b1n.",
         "fileSize": 30319,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -408,7 +409,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Setfilmizle sitemizde, donma yaşamadan Türkçe dublaj ve altyazılı filmleri ile dizileri muhteşem 1080p full HD kalitesinde izleyebilirsiniz.",
+        "description": "Setfilmizle sitemizde, donma ya\u015famadan T\u00fcrk\u00e7e dublaj ve altyaz\u0131l\u0131 filmleri ile dizileri muhte\u015fem 1080p full HD kalitesinde izleyebilirsiniz.",
         "fileSize": 25096,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -430,7 +431,7 @@
             "keyiflerolsun",
             "JustRelaxable"
         ],
-        "description": "Güncel ve eski dizileri en iyi görüntü kalitesiyle bulabileceğiniz yabancı dizi izleme siteniz.",
+        "description": "G\u00fcncel ve eski dizileri en iyi g\u00f6r\u00fcnt\u00fc kalitesiyle bulabilece\u011finiz yabanc\u0131 dizi izleme siteniz.",
         "fileSize": 21851,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -450,7 +451,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Güncel ve en iyi yabancı filmleri yüksek görüntü kalitesinde, Türkçe dublaj ve altyazı seçenekleriyle filmleri full izleyin.",
+        "description": "G\u00fcncel ve en iyi yabanc\u0131 filmleri y\u00fcksek g\u00f6r\u00fcnt\u00fc kalitesinde, T\u00fcrk\u00e7e dublaj ve altyaz\u0131 se\u00e7enekleriyle filmleri full izleyin.",
         "fileSize": 16715,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -471,7 +472,7 @@
             "patr0n",
             "keyiflerolsun"
         ],
-        "description": "Sinewix | Ücretsiz Film - Dizi - Anime İzleme Uygulaması",
+        "description": "Sinewix | \u00dccretsiz Film - Dizi - Anime \u0130zleme Uygulamas\u0131",
         "fileSize": 26760,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
@@ -493,7 +494,7 @@
         "authors": [
             "keyiflerolsun"
         ],
-        "description": "Her türlü filmi ister dublaj ister altyazılı, en kaliteli bir şekilde izleyebileceğiniz arşivi en geniş gerçek film izleme siteniz.",
+        "description": "Her t\u00fcrl\u00fc filmi ister dublaj ister altyaz\u0131l\u0131, en kaliteli bir \u015fekilde izleyebilece\u011finiz ar\u015fivi en geni\u015f ger\u00e7ek film izleme siteniz.",
         "fileSize": 24117,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
