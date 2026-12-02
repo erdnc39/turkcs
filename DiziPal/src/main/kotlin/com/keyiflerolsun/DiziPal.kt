@@ -100,7 +100,20 @@ class DiziPal : MainAPI() {
     // * ========================================================================================
     // * 2026-11-30: ESKI TASARIM ADRESI (yedek). mainUrl her zaman YENI tasarim olarak kalir;
     // * yalnizca yeni adres HTML vermezse/patlarsa buraya dusulur, eklenti boylece olmez.
-    private val eskiTasarimAdresi = "https://dizipal2162.com"
+    // *
+    // * 2026-12-02 ADRES DEGISIKLIGI: dizipal2162.com ARTIK OLU (TLS'te ConnectionResetError
+    // * WinError 10054, ham socket + SNI ile de RST). Yerine dizipal2163.com olculdu:
+    // *   /bolumler 200/56143B  a.episode-list-item=24
+    // *   /diziler  200/78844B  ul.content-grid=1, h3.card-title=24
+    // *   /filmler  200/79053B  h3.card-title=24
+    // *   detay     200/58680B  detail-episode-item=14, h1.series-title=1
+    // *   /bolum/.. 200/61708B  data-cfg=428 char (Googlebot UA + Accept + Accept-Language ile)
+    // * Yani AYNI eski tasarim, seciciler birebir uyuyor. Yalnizca yedek adres guncellendi;
+    // * 2162'ye geri donebilme sansi icin ESKI adres yorumda birakildi.
+    // * NOT: 2163'un /ajax-player-config ucu 2026-12-02'de 503 veriyordu -> bu yedek yol LISTE
+    // * getirir, oynatmayi kurtarir diye VARSAYILMAMALI. Ana yol (mainUrl) kanitli calisiyor.
+    // * ESKI: "https://dizipal2162.com"
+    private val eskiTasarimAdresi = "https://dizipal2163.com"
 
     // * OLCULEN yollar (her iki tasarim):
     // *   YENI (dizipal1.rest)      : /bolumler /diziler /filmler /platform/<ad> /kategori/<ad>
