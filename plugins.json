@@ -104,7 +104,7 @@
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPal.cs3",
         "status": 1,
-        "version": 137,
+        "version": 138,
         "name": "DiziPal",
         "internalName": "DiziPal",
         "authors": [
@@ -112,7 +112,7 @@
             "muratcesmecioglu"
         ],
         "description": "en yeni dizileri g\u00c3\u00bcvenli ve h\u00c4\u00b1zl\u00c4\u00b1 \u00c5\u0178ekilde sunar.",
-        "fileSize": 58349,
+        "fileSize": 58358,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -121,7 +121,7 @@
         ],
         "iconUrl": "https://dizipal1563.com/assets/favicon/favicon-32x32.png?v=3",
         "apiVersion": 1,
-        "fileHash": "sha256-bfa6d37bd729fb69846b9b69277800457c5265fb6beaf580eaca12d0c618f7cb"
+        "fileHash": "sha256-e9e0927c3f088bd1d4ca17ca3e8fdd8bbf0abb3ca934641c1e99154ac3ee9268"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPalOriginal.cs3",
