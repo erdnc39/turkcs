@@ -21,7 +21,15 @@ class DiziMom : MainAPI() {
     // * linkleri /dizi/<slug>/sezon-N/bolum-N, bolumde data-pv + play2.pilavyerplay.top.
     // * TAM OYNATMA DOGRULANDI (2026-11-20): segment AES-128 sifreli -> IV ETIKETTE VAR
     // * (EXT-X-KEY IV=0x...), decrypt sonrasi 995460 B = 188x5295 paket, hepsi 0x47 sync.
-    override var mainUrl              = "https://ddizimom.icu"
+    // * 2026-12-04 ADRES DEGISIKLIGI ddizimom.icu -> ddizimom.biz:
+    // *   ddizimom.icu artik 301 ile https://ddizimom.biz/ adresine yonlendiriyor
+    // *   (TLS RST DEGIL, gercek yonlendirme). TASARIM AYNI: /diziler "a.group.block"=24,
+    // *   detayda /dizi/<slug>/sezon-N/bolum-N = 10 bolum, bolumde data-pv + play2.pilavyerplay.top.
+    // *   TAM OYNATMA DOGRULANDI (2026-12-04): master 890 B STREAM-INF=1 -> varyant 242097 B
+    // *   EXTINF=717 KEY=1 -> segment 164320 B sifreli -> key 16 B + IV etikette
+    // *   (cd64b3cf48434b838da119b370038b5e) -> PKCS7(8) decrypt 164312 B = 188x874,
+    // *   ilk 20 paketin hepsi 0x47 = GERCEK MPEG-TS.
+    override var mainUrl              = "https://ddizimom.biz"
     override var name                 = "DiziMom"
     override val hasMainPage          = true
     override var lang                 = "tr"

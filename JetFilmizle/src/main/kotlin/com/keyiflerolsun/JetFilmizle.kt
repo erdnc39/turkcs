@@ -12,7 +12,15 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 class JetFilmizle : MainAPI() {
     // * 2026-10-23: .now -> .app kanonik adres (SAGLIK.py 302 yakaladi). .app: 6 yol HTTP 200,
     // *             div.film-card secici 48-107 kart, baslik "JetFilmizle - Film Izle..." dogrulandi.
-    override var mainUrl              = "https://jetfilmizle.app"
+    // * 2026-12-04 ADRES DEGISIKLIGI .app -> .eu: .app (ve www.app) artik
+    // *             301 ile https://jetfilmizle.eu/ adresine yonlendiriyor. Ayni marka,
+    // *             ayni <title>, ayni CDN (cdn.jetfilmizle.eu) -> gercek tasima, look-alike DEGIL.
+    // *             TASARIM DA DEGISTI: kart basligi ".card-title a" -> "h3.fc-title" (0/48 -> 48/48).
+    // *             TAM OYNATMA DOGRULANDI (2026-12-04): film_id=19780 -> POST /jetplayer
+    // *             (dublaj/0) -> iframe playerx.info -> ... master m3u8 STREAM-INF=6 ->
+    // *             varyant 411861 B EXTINF=915 -> SEGMENT 247220 B, video/MP2T,
+    // *             ilk bayt 0x47, 188'in tam kati = GERCEK VIDEO.
+    override var mainUrl              = "https://jetfilmizle.eu"
     override var name                 = "JetFilmizle"
     override val hasMainPage          = true
     override var lang                 = "tr"
@@ -43,8 +51,17 @@ class JetFilmizle : MainAPI() {
         // 1. URL'yi al: İlk <a> etiketinin href'i direkt olarak içeriğe gidiyor.
         val href = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
 
-        // 2. Başlığı al: h2, h3 diye tek tek aramak yerine doğrudan ".card-title a" sınıfını hedefliyoruz.
-        var title = this.selectFirst(".card-title a")?.text()?.trim() ?: return null
+        // 2. Başlığı al.
+        // * 2026-12-04 KOK NEDEN: .app -> .eu tasarim degisikligi. Eski tasarimda baslik
+        // * ".card-title a" icindeydi; yeni tasarimda bu sinif TAMAMEN KALKTI (olcum:
+        // * 48 kartin 48'inde ".card-title" YOK). Yeni baslik: <h3 class="fc-title">.
+        // * Olcum (jetfilmizle.eu /, 2026-12-04): h3->48/48, h3.fc-title->48/48,
+        // * ".card-title a"->0/48. Bu yuzden eski secici SILINMEDI, yeni secici ONE eklendi.
+        var title = this.selectFirst("h3.fc-title")?.text()?.trim()
+            ?: this.selectFirst("h3")?.text()?.trim()
+            ?: this.selectFirst(".card-title a")?.text()?.trim()
+            ?: this.selectFirst("a[title]")?.attr("title")?.trim()
+            ?: return null
         // İleride başlıklarda " izle" takısı gelirse diye güvenli bir şekilde temizleyelim.
         title = title.substringBeforeLast(" izle").trim()
 
