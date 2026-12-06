@@ -9,6 +9,18 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 
 import org.jsoup.nodes.Element
 
+// * 2026-11-18: Cloudflare ekor korumasi eklendi.
+// * Olcum (ayni oturum, DNS 1.1.1.1): /filmler-1/ ve /tur/... yollari
+// *   - duz Python/headless istek  -> HTTP 403 "Just a moment..." (jschallenge, 5.6 KB)
+// *   - Googlebot / Chrome / Firefox / Safari UA -> hepsi 403 "Just a moment..."
+// *   - gercek tarayici (JS calisir) -> HTTP 200, baslik "FilmMakinesi | En iyi 1080p..."
+// * Yani engel UA/Referer degil, JS challenge. CloudStream icinde okhttp JS calistirmaz;
+// * bu yuzden WebView tabanli CloudflareKiller interceptoru sart (WebteIzle/DiziBox'ta ayni desen).
+import com.lagradost.cloudstream3.network.CloudflareKiller
+import okhttp3.Interceptor
+import okhttp3.Response
+import org.jsoup.Jsoup
+
 class FilmMakinesi : MainAPI() {
     override var mainUrl = "https://filmmakinesi.to"
     override var name = "FilmMakinesi"
@@ -16,6 +28,42 @@ class FilmMakinesi : MainAPI() {
     override var lang = "tr"
     override val hasQuickSearch = false
     override val supportedTypes = setOf(TvType.Movie, TvType.TvSeries)
+
+    // * 2026-11-18: Cloudflare JS challenge cozumu (bkz. dosya basi notu)
+    private val cloudflareKiller by lazy { CloudflareKiller() }
+    private val interceptor      by lazy { CloudflareInterceptor(cloudflareKiller) }
+
+    // * 2026-12-06 DUZELTME: interceptor tanimliydi ama HICBIR istege baglanmamisti
+    // * (app.get/app.post cagrilarinda "interceptor = interceptor" yoktu) => CloudflareKiller
+    // * olu koddu, challenge asla cozulmuyordu. Artik her istekte veriliyor.
+    private suspend fun istek(url: String, referer: String? = null) =
+        app.get(url, referer = referer, interceptor = interceptor)
+
+    class CloudflareInterceptor(private val cloudflareKiller: CloudflareKiller): Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request  = chain.request()
+            val response = chain.proceed(request)
+
+            // * peekBody: govdeyi tuketmeden okuyabilmek icin
+            val text = response.peekBody(1024 * 1024).string()
+            val doc  = Jsoup.parse(text)
+
+            // * Iki farkli challenge metni goruldu: "Just a moment..." (EN) ve
+            // * "Bir dakika lutfen..." / "Guvenlik dogrulamasi yapiliyor" (TR).
+            val challenge = doc.text().contains("Just a moment") ||
+                            doc.text().contains("Bir dakika lütfen") ||
+                            doc.text().contains("Güvenlik doğrulaması yapılıyor") ||
+                            doc.text().contains("Güvenlik doğrulaması")
+
+            if (challenge) {
+                Log.d("FilmMakinesi", "Cloudflare challenge algilandi, CloudflareKiller devrede")
+                return cloudflareKiller.intercept(chain)
+            }
+
+            return response
+        }
+    }
+
     override val mainPage = mainPageOf(
         "${mainUrl}/filmler-1/" to "Son Filmler",
         "${mainUrl}/yabanci-dizi-izle-1/" to "Son Diziler",
@@ -29,14 +77,14 @@ class FilmMakinesi : MainAPI() {
     )
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val url = if (page == 1) request.data else "${request.data.removeSuffix("/")}/sayfa/$page/"
-        val document = app.get(url).document
+        val document = istek(url).document
         val items = document.select("a.item")
         val list = items.mapNotNull { it.toSearchResult() }
         val hasNext = document.select("ul.pagination li a[href]").isNotEmpty()
         return newHomePageResponse(request.name, list, hasNext = hasNext)
     }
     override suspend fun search(query: String): List<SearchResponse> {
-        val document = app.get("${mainUrl}/arama/?s=${query}").document
+        val document = istek("${mainUrl}/arama/?s=${query}").document
         return document.select("a.item").mapNotNull { it.toSearchResult() }
     }
     private fun Element.toSearchResult(): SearchResponse? {
@@ -64,7 +112,7 @@ class FilmMakinesi : MainAPI() {
         }
     }
     override suspend fun load(url: String): LoadResponse? {
-        val document = app.get(url).document
+        val document = istek(url).document
         val title = document.selectFirst("h1.title")?.ownText()?.trim()
             ?.removeSuffix(" izle")
             ?: return null
@@ -145,7 +193,7 @@ class FilmMakinesi : MainAPI() {
     ): Boolean {
         Log.d(name, "loadLinks çağrıldı, data: $data")
 
-        val document = app.get(data, referer = mainUrl).document
+        val document = istek(data, referer = mainUrl).document
         Log.d(name, "Sayfa yüklendi")
 
         val videoParts = document.select(".video-parts a[data-video_url]")
