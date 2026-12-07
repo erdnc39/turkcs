@@ -18,6 +18,12 @@ import kotlinx.coroutines.delay
 // * Player'a verilen ExtractorLink basliklarinda bu UA tasinmali, yoksa video acilmaz.
 private const val CDN_UA = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
 
+// * 2026-12-07: Player (palv2) slug yolu. Bolum sayfasinda data-iframe-url BOS oldugunda
+// * token yerine bu yolla ayni player'a gidilir: {DOP}/{slug}-{N}-sezon-{N}-bolum?site={SITE}
+// * Olculdu (12 dizi): 5'inde videoSrc dondu, 3'unde gercek MPEG-TS segment indirildi.
+private const val PALV2_DOP  = "https://dop.palv2.cfd"
+private const val PALV2_SITE = "dizipal2"
+
 class DiziPal : MainAPI() {
     // ! Eski Dizipal sablonu (content-grid / episodes-list-grid / ajax-search) sadece bu adreste calisiyor
     // * 2026-10-15: 2139 SNI engelli -> site 2140'a tasti (5 yol 200, TR baslik dogrulandi)
@@ -1208,27 +1214,54 @@ class DiziPal : MainAPI() {
                 embedYolu = hedef?.attr("data-iframe-url")?.trim()?.takeIf { it.isNotEmpty() }
             }
 
-            if (embedYolu == null) {
-                Log.w("DZP-YENI", "embed yolu (data-iframe-url) bulunamadi")
-                return false
+            // * 2026-12-07 KOK NEDEN (olculdu, 6 bolum): site "data-iframe-url" alanini cogu bolumde
+            // * BOS birakiyor (slot var, deger ""). Olcum: yabik 12/12 bos, pride 6/6 bos,
+            // * world-war 4/4 bos, kutsal 1/1 bos, susuz 1/1 bos; sadece bleach 13/13 DOLU.
+            // * Eski kod burada "return false" diyordu => bolumlerin ~%60'i HIC denenmeden olu.
+            // * COZUM: token bossa AYNI player'a SLUG yolu ile git. Slug = bolum URL'sinin
+            // * "/dizi/" sonrasi, "/" -> "-" (or. pride-and-prejudice-1-sezon-1-bolum).
+            // * Olculdu: 12 dizinin 5'inde slug yolu videoSrc dondurdu, 3'unde segment 0x47 ile
+            // * baslayan GERCEK MPEG-TS indirildi. Site slug yolunu token'siz da servis ediyor.
+            // * ESKI YOL SILINMEDI: token varsa once o denenir.
+            var playerUrl: String? = null
+
+            if (embedYolu != null) {
+                Log.d("DZP-YENI", "embed yolu » $embedYolu")
+                val kok = mainUrl.trimEnd('/')
+                val embedUrl = if (embedYolu.startsWith("http")) embedYolu else "$kok/$embedYolu".replace("//embed/", "/embed/")
+
+                // 2) /embed/ sayfasindaki base64 parcalarini birlestir -> player URL
+                val embedYanit = app.get(url = embedUrl, headers = iframeBasliklari, referer = data)
+                playerUrl = embedYanit.text
+                    .let { Regex("\"([A-Za-z0-9+/=]{4,})\"").findAll(it).map { m -> m.groupValues[1] }.toList() }
+                    .mapNotNull { parca -> b64Metin(parca) }
+                    .joinToString("")
+                    .takeIf { it.startsWith("http") }
+                if (playerUrl == null) {
+                    Log.w("DZP-YENI", "embed sayfasindan player URL cikarilamadi (${embedYanit.text.length} B)")
+                } else {
+                    Log.d("DZP-YENI", "player URL » $playerUrl")
+                }
+            } else {
+                Log.w("DZP-YENI", "embed yolu (data-iframe-url) bos/yok — slug yolu denenecek")
             }
-            Log.d("DZP-YENI", "embed yolu » $embedYolu")
 
-            val kok = mainUrl.trimEnd('/')
-            val embedUrl = if (embedYolu.startsWith("http")) embedYolu else "$kok/$embedYolu".replace("//embed/", "/embed/")
-
-            // 2) /embed/ sayfasindaki base64 parcalarini birlestir -> player URL
-            val embedYanit  = app.get(url = embedUrl, headers = iframeBasliklari, referer = data)
-            val playerUrl   = embedYanit.text
-                .let { Regex("\"([A-Za-z0-9+/=]{4,})\"").findAll(it).map { m -> m.groupValues[1] }.toList() }
-                .mapNotNull { parca -> b64Metin(parca) }
-                .joinToString("")
-                .takeIf { it.startsWith("http") }
+            // * YENI (2026-12-07): slug yolu — token yoksa VEYA token yolu sonuc vermezse
             if (playerUrl == null) {
-                Log.w("DZP-YENI", "embed sayfasindan player URL cikarilamadi (${embedYanit.text.length} B)")
+                val slug = data.substringAfter("/dizi/", "")
+                    .substringBefore("?")
+                    .trimEnd('/')
+                    .replace("/", "-")
+                if (slug.isNotEmpty()) {
+                    playerUrl = "$PALV2_DOP/$slug?site=$PALV2_SITE"
+                    Log.d("DZP-YENI", "slug yolu » $playerUrl")
+                }
+            }
+
+            if (playerUrl == null) {
+                Log.w("DZP-YENI", "player URL bulunamadi (token ve slug yollari)")
                 return false
             }
-            Log.d("DZP-YENI", "player URL » $playerUrl")
 
             // 3) Player sayfasindan videoSrc -> manifest
             val playerYanit = app.get(
@@ -1251,8 +1284,14 @@ class DiziPal : MainAPI() {
             }
             Log.d("DZP-YENI", "videoSrc » $cozulen (isDirectFile=$isDirectFile)")
 
-            // 4) Player'a verilecek link
+            // * 2026-12-07 (olculdu): manifest CDN'de dogrudan ACILMIYOR.
+            // * https://jan.d1iz-b0ok.xyz/storage/media/<id>-720.mp4/index.m3u8 -> HTTP 404
+            // * https://dop.palv2.cfd/hls/<ayni b64> -> HTTP 200 application/vnd.apple.mpegurl
+            // * Yani player bir PROXY: cozulen adres ancak /hls/ altinda servis ediliyor.
+            // * Segmentler de bu proxy uzerinden geliyor (gomplayer-N.jpeg, ICERIK video/mp2t).
+            // * Once dogrudan adresi dene (eski davranis), olmazsa proxy'ye gec.
             val playerKok = "https://" + playerUrl.substringAfter("//").substringBefore("/")
+            val hlsProxy  = playerKok + videoSrc
             if (isDirectFile) {
                 callback.invoke(
                     newExtractorLink(
@@ -1270,29 +1309,42 @@ class DiziPal : MainAPI() {
             }
 
             // * manifest GUVENLIK KONTROLU: gercekten HLS mi?
-            val mf      = app.get(url = cozulen, headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"), referer = playerKok + "/")
-            val mfMetin = mf.text
-            if (!mfMetin.contains("#EXTM3U")) {
-                Log.w("DZP-YENI", "manifest HLS degil (${mfMetin.length} B)")
+            // * Once dogrudan adres, olmazsa /hls/ proxy'si denenir.
+            var mfMetin = app.get(url = cozulen, headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"), referer = playerKok + "/")
+                .text
+                .takeIf { it.contains("#EXTM3U") }
+            var manifestUrl = cozulen
+            if (mfMetin == null) {
+                Log.d("DZP-YENI", "dogrudan manifest HLS degil, /hls/ proxy deneniyor")
+                mfMetin = app.get(url = hlsProxy, headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"), referer = playerUrl)
+                    .text
+                    .takeIf { it.contains("#EXTM3U") }
+                manifestUrl = hlsProxy
+            }
+            if (mfMetin == null) {
+                Log.w("DZP-YENI", "manifest HLS degil (ne dogrudan ne proxy)")
                 return false
             }
 
             // * Master ise gercek medya playlist'ini cek; degilse kendisi zaten media playlist
-            var mediaUrl  = cozulen
+            var mediaUrl  = manifestUrl
             var mediaRef  = playerKok + "/"
             if (mfMetin.contains("#EXT-X-STREAM-INF")) {
                 val varyant = mfMetin.lineSequence()
                     .map { it.trim() }
                     .firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
                 if (varyant != null) {
-                    mediaUrl = mutlakUrl(varyant, cozulen)
-                    val v    = app.get(url = mediaUrl, headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"), referer = cozulen)
+                    mediaUrl = mutlakUrl(varyant, manifestUrl)
+                    val v    = app.get(url = mediaUrl, headers = mapOf("User-Agent" to chromeUa, "Accept" to "*/*"), referer = manifestUrl)
                     if (!v.text.contains("#EXTINF")) {
                         Log.w("DZP-YENI", "varyant #EXTINF icermiyor")
                         return false
                     }
                     Log.d("DZP-YENI", "varyant » $mediaUrl (${v.text.length} B, EXTINF=${"#EXTINF".toRegex().findAll(v.text).count()})")
                 }
+            } else if (!mfMetin.contains("#EXTINF")) {
+                Log.w("DZP-YENI", "playlist #EXTINF icermiyor")
+                return false
             }
 
             callback.invoke(
