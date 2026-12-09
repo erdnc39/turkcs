@@ -105,7 +105,19 @@ class DiziPalOriginal : MainAPI() {
     // !     403 "you have been blocked" aliyor (UA/Referer/Sec-Fetch varyantlari cozmuyor,
     // !     cf-ray IST). Bu yuzden segment bayti BURADAN gorulemedi; kod net-export
     // !     yapisina gore yazildi, cihazda dogrulanmasi gerekiyor.
-    override var mainUrl              = "https://dizipal1829.com"
+    // * 2026-12-09 ADRES DEGISIKLIGI (olculdu): 1829.com artik TLS'te RST veriyor (SNI DPI).
+    // * Yeni canli adres dizipal1832.com. KANIT: dizipal1831.com -> HTTP 301 -> dizipal1832.com
+    // * (kardes domain yonlendirmesi = en guclu sinyal), 1832 dogrudan 200 (301 YOK).
+    // * TASARIM AYNI: Next.js RSC, "enc":{ciphertext,iv,salt} + "k", ayni seciciler.
+    // * Olculen (1832): /yeni-eklenen-bolumler 200/178791B a.ecl=27 a.mwr=5,
+    // *   /diziler 200/211009B a.tc=54, /filmler 200/166337B a.tc=16, /anime 200/155585B a.tc=30,
+    // *   /arama-yap?s=signal 200. Bolumde ciphertext+iv+salt+k DOLU (k uzunluk 200, 36'lık tuzak atlandi).
+    // * Decrypt edildi: //four.dplayer82.site/iframe.php?v=... (Signal ve Dexter, 2 bagimsiz seri).
+    // ! OYNATMA HALA DOGRULANAMADI: dplayer82.site bu makinenin IP'sine (5.229.75.142) Cloudflare WAF
+    // !     ile "Sorry, you have been blocked" 403 veriyor. Zincir CDN'de kopuyor, kodda degil.
+    override var mainUrl              = "https://dizipal1832.com"
+    // * Yedek: eski adres. Adres geri donerse tek satir degisiklikle geri alinir.
+    private val yedekAdres            = "https://dizipal1829.com"
     override var name                 = "DiziPalOriginal"
     override val hasMainPage          = true
     override var lang                 = "tr"
