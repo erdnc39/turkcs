@@ -66,20 +66,36 @@ class SinemaCX : MainAPI() {
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
+    // * 2026-12-16: DETAY SAYFASI YENIDEN YAZILDI. Eski seciciler (div.f-bilgi h1,
+    // * ackl, oync, link[rel=image_src]) canlida 0 eslesme -> load() null -> "errorloading".
+    // * Cihazdan gelen sikayet: kategori dolu, icerik sayfasi gelmiyor, tarayicida URL dogru.
+    // * CANLI OLCUM (sinemacc.com/film/sihirli-torba-...):
+    // *   baslik: h1.baslik  -> "Sihirli Torba İzle" (orijinal ad: h2.baslik.orj)
+    // *   ozet  : div.kategori_aciklama p
+    // *   poster: meta[property=og:image] (img[data-src] da ayni)
+    // *   sure  : ul.detay li -> "114 Dakika"
+    // *   yil   : <title> "(2026)" veya meta description "(2026)"
+    // *   turler: ol.breadcrumb li a[href*='/tur/'] text
     override suspend fun load(url: String): LoadResponse? {
         val document = app.get(url).document
 
-        val title       = document.selectFirst("div.f-bilgi h1")?.text()?.trim() ?: return null
-        val poster      = fixUrlNull(document.selectFirst("link[rel='image_src']")?.attr("href"))
-        val year        = document.selectFirst("div.f-bilgi ul.detay a[href*='yapim']")?.text()?.toIntOrNull()
-        val description = document.selectFirst("div.f-bilgi div.ackl")?.text()?.trim()
-        val tags        = document.select("div.f-bilgi div.tur a").map { it.text() }
-        val duration    = Regex("""Süre: </span>(\d+) Dakika</li>""").find(document.html())?.groupValues?.get(1)?.toIntOrNull()
-        val actors      = document.select("li.oync li.oyuncu-k").map {
-            Actor(it.selectFirst("span.isim")!!.text(), it.selectFirst("img")!!.attr("data-src"))
+        val title       = document.selectFirst("h1.baslik")?.text()?.trim()
+            ?: document.selectFirst("meta[property='og:title']")?.attr("content")?.trim()
+            ?: return null
+        val cleanTitle  = title.replace(Regex("""\s*izle\s*$""", RegexOption.IGNORE_CASE), "").trim()
+        val poster      = fixUrlNull(document.selectFirst("meta[property='og:image']")?.attr("content"))
+            ?: fixUrlNull(document.selectFirst("div.image img")?.attr("data-src"))
+        val description = document.selectFirst("div.kategori_aciklama p")?.text()?.trim()
+            ?: document.selectFirst("meta[name='description']")?.attr("content")?.trim()
+        val tags        = document.select("ol.breadcrumb a[href*='/tur/']").map { it.text().trim() }.filter { it.isNotEmpty() }
+        val year        = Regex("""\((\d{4})\)""").find(document.title())?.groupValues?.get(1)?.toIntOrNull()
+        val duration    = Regex("""(\d+)\s*Dakika""").find(document.selectFirst("ul.detay")?.text() ?: "")?.groupValues?.get(1)?.toIntOrNull()
+        val actors      = document.select("div.oyuncu_ust a, li.oyuncu-k").mapNotNull { el ->
+            val ad = el.selectFirst("span.isim")?.text()?.trim() ?: el.text().trim().takeIf { it.isNotEmpty() }
+            ad?.let { Actor(it, fixUrlNull(el.selectFirst("img")?.attr("data-src") ?: el.selectFirst("img")?.attr("src"))) }
         }
 
-        return newMovieLoadResponse(title, url, TvType.Movie, url) {
+        return newMovieLoadResponse(cleanTitle, url, TvType.Movie, url) {
             this.posterUrl = poster
             this.year      = year
             this.plot      = description
