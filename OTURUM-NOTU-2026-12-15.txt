@@ -1,0 +1,117 @@
+OTURUM NOTU — 2026-12-15
+========================
+
+KONU: CloudStream deposu (turkcs) eklenti sagligi; "eklentiler calismiyor" sikayetinin
+GERCEK kanitla olculmesi ve ilk gercek duzeltmeler.
+
+------------------------------------------------------------------------------
+1) SORUNUN KOKU: SAGLIK.py hic video testi yapmiyordu
+------------------------------------------------------------------------------
+- SAGLIK.py yalnizca "kategori karti sayisi" ve "arama sonucu sayisi" sayiyordu.
+  DiziMom icin "BASARILI mainpage=13 arama=52" yaziyordu ama cihazda video ACILMIYORDU.
+- Yani 1 aydir yesil gorunen test, kullanicinin gordugu arizayi HIC yakalamiyordu.
+- Ayrica SAGLIK.py icindeki Playwright tarayici dogrulamasi
+  "PermissionError: [WinError 5] Erisim engellendi" ile sessizce devre disi kaliyordu.
+
+COZUM: araclar/oynatma_dogrula.py + araclar/tam_tablo.py
+  Detay -> bolum -> embed -> master m3u8 -> varyant -> ILK SEGMENT indirilir ve
+  GERCEK VIDEO BAYTI aranir (MPEG-TS 0x47 / MP4 ftyp / fMP4 moof+mdat / MKV EBML).
+  Gerekirse AES-128 CBC cozulur. HTTP 200 veya kart sayisi KANIT DEGILDIR.
+
+------------------------------------------------------------------------------
+2) 2026-12-15 OLCUM SONUCLARI (PC tarafi, gercek video bayti)
+------------------------------------------------------------------------------
+KANITLI CALISAN (video bayti alindi):
+  DiziMom    MPEG-TS 0x47 (AES-128 cozuldu)  ** IP KILIDI: token icinde 176.216.103.57
+  DiziPod    MPEG-TS 0x47                    (v4 ile yayinlandi)
+  RecTV      MPEG-TS 188x2082 paket          (v117 ile yayinlandi)
+
+KANIT ALINAMAYAN (eklenti veya site tarafinda sorun var):
+  DiziPal, Ddizi, DiziBox, SelcukFlix, SezonlukDizi, Sinewix, FilmModu, JetFilmizle,
+  SetFilmIzle, CanliTV, Dizilla, DiziYou, FilmMakinesi, FullHDFilm,
+  FullHDFilmizlesene, HDFilmCehennemi, HDFilmDelisi, InatBox, SinemaCX, WebteIzle
+
+------------------------------------------------------------------------------
+3) BULUNAN SOMUT HATALAR VE YAPILAN DUZELTMELER
+------------------------------------------------------------------------------
+A) DiziPod (v3 -> v4)  [YAYINLANDI]
+   HATA: load() icinde bolum linki secicisi
+         ESKI  div[class*='episode'] a[href*='bolum']  -> canlida 0 eslesme
+         YENI  a[href*='-sezon-'][href*='-bolum']      -> canlida 22 eslesme
+   NOT: DiziPod'un loadLinks zinciri ZATEN SAGLAMDI. Site player'i packer JS ile
+        gizliyor:  #episode-player-container[data-post-id] -> ajax get_episode_player
+        -> player.dizipod.com/embed/<id>.mp4 -> eval(packer) -> lisa.tyuopix.com/.../index.m3u8
+        Bu yuzden "link listesi cikiyor ama oynat hata" sikayeti loadLinks'te degil,
+        bolum listesi/oynatici tarafindaydi.
+
+B) RecTV (v116 -> v117)  [YAYINLANDI]
+   HATA: ExtractorLink'te yalnizca `referer` ozelligi veriliyordu; bazi oynaticilar
+         bunu yok sayip yalnizca `headers`a bakiyor.
+   DUZELTME: this.referer + this.headers = {Referer, User-Agent: googleusercontent}
+             (DiziMom'da kanitlanan desen).
+   RecTV API'si HMAC imzali: X-Timestamp/X-Nonce/X-Signature + Bearer nonce.
+   Imzasiz istek -> HTTP 403 {"error":"missing_hmac"}. Video linkleri ~12 saat gecerli.
+
+C) SetFilmIzle  [DUZELTILMEDI - SITE GENELI ARIZALI]
+   6 farkli filmde zincir sonuna kadar acildi, hepsinde:
+     /manifests/<id>/master.txt?verify=1797292800... -> HTTP 404, 0 bayt
+   verify degeri 00:00 UTC'de dolmus ve 6 filmde BIREBIR AYNI (sunucu yenilemiyor).
+   => eklentiyi duzeltmek bosa zaman; site duzelince eklenti calisir.
+   (Eklentide ayrica gercek hatalar var: div#playex YOK, nav.player a YOK,
+    nonce data-nonce'den degil STF_AJAX.nonces.video'dan, JSON yolu data.stream.url.
+    get_video_url GET ile "Invalid nonce", POST (form) ile success:true donuyor.)
+
+D) Sinewix
+   https://ydfvfdizipanel.ru/public/api/media/seriesEpisodesAll/ -> HTTP 401
+   {"error":{"code":"signed_request_rejected"}}  (cozulmedi)
+
+------------------------------------------------------------------------------
+4) CIZA UZERINDEKI 3 ORTAK KUSUR (duzeltilmedi, cozulmedi)
+------------------------------------------------------------------------------
+1. SelcukFlix, SezonlukDizi, FilmModu, JetFilmizle, Ddizi, DiziBox: sayfa indirilebiliyor,
+   detay linki bulunuyor, ama HICBIR video adayi cikmiyor. Ya player JS ile kuruluyor
+   ya da link korumali. Her biri icin ayri player cozumlemesi gerekiyor.
+2. CanliTV, Dizilla, DiziYou, FilmMakinesi, FullHDFilm, HDFilmDelisi, SinemaCX, WebteIzle:
+   mainUrl canli DEGIL (DNS yok / 403 / yanlis adres). Once YENI ADRES bulunmali.
+   Dizilla -> contentx.me (baglanti hatasi), FilmMakinesi -> closeload.filmmakinesi.to (403),
+   HDFilmCehennemi -> 403 Cloudflare, HDFilmDelisi -> player.vidmody.com (DNS yok).
+3. resolved adreslerin bir kismi WAF/Cloudflare arkasinda; CloudflareKiller bu VM'de
+   uygulamayi cokertti (dizipal1834.com denemesinde).
+
+------------------------------------------------------------------------------
+5) CIHAZ (Android TV) DERSLERI
+------------------------------------------------------------------------------
+- uiautomator GUVENILMEZ: Compose UI idle olmuyor -> "could not get idle state";
+  bazen de BAYAT hiyerarsi veriyor. Dump'a guvenip islem yapmak yanlis sonuc verir.
+- screencap bayat kare verebiliyor; exec-out bu cihazda BOZUK dosya uretiyor ->
+  screencap -p /sdcard/s.png + adb pull kullan.
+- Compose text field'a `input text` URL'i BOZUYOR. COZUM: ADBKeyboard.apk +
+  `am broadcast -a ADB_INPUT_TEXT --es msg "<metin>"`.
+- ASLA `pm clear` KULLANMA (tum uygulama verisi silinir). Sadece `am force-stop`.
+- 24 .cs3 dosyasini files/Extensions icine kopyalamak YETMIYOR; kurulum UI'dan olmali.
+- Saglayici testi yolu: Ayarlar (62,780) -> Eklentiler (300,890) -> sag ust 3-nokta
+  (1864,64) -> Saglayici testi (1700,272). Satirlar y=368 + 96n, PLAY=(1840, y1+48).
+- Bu yuzden cihaz ici 24'luk tablo URETILEMEDI; kanit kanali PC tarafi oldu.
+
+------------------------------------------------------------------------------
+6) GIT / YAYIN NOTLARI
+------------------------------------------------------------------------------
+- master: 0d5cede8 (DiziPod v4 + RecTV v117 + kanit araclari)
+- builds: acca1a40 (DiziPod v4) -> d40be142 (RecTV v117)
+- Canli dogrulama: builds/plugins.json 24 kayit, DiziPod v4 23549 B,
+  RecTV v117 30349 B; cs3 sha256 canli ile yerel AYNI.
+- TEHLIKE: `git checkout builds` master calisma agacini siler (bir kez yasandi,
+  `git reset --soft HEAD~1 && git reset` ile kurtarildi). Bir daha YAPILMAZ.
+  Yerine araclar/builds_commit.py (read-tree + update-index --cacheinfo + write-tree
+  + commit-tree) kullanilir; calisma agacina dokunmaz.
+- plugins.json'i json.dumps ile yeniden yazmak 1014 satirlik hayalet diff uretir;
+  araclar/builds_plugins_yamala.py ile yalnizca version/fileSize/fileHash yamalanir.
+
+------------------------------------------------------------------------------
+7) SONRAKI OTURUM ICIN ONERI
+------------------------------------------------------------------------------
+1. Once SetFilmIzle: site duzeldi mi diye /manifests verify suresi kontrol edilsin.
+2. Sonra player JS ile kuran 6 site (SelcukFlix, SezonlukDizi, FilmModu, JetFilmizle,
+   Ddizi, DiziBox) tek tek cozulsun - her biri icin ayri cozumleme.
+3. mainUrl'i olu 8 eklenti icin yeni adres arastirmasi yapilsin.
+4. DiziMom'un IP kilidi kullaniciya acikca soylensin: mobil veride acilmaz.
