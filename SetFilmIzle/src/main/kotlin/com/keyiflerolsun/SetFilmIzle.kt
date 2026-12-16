@@ -55,7 +55,14 @@ class SetFilmIzle : MainAPI() {
         }
 
         val document = app.get(url).document
-        val home = document.select("div.items article").mapNotNull { it.toMainPageResult() }
+        // * 2026-12-16: cihaz sikayeti "liste basliklari var icerik yok". Canli sayfa:
+        // *   <div class="fgrid" id="stfGrid"> <a class="card-link" href=...> <article class="card"> ...
+        // * Eski secici "div.items article" canlida 0 eslesme (art direk div.fgrid altinda).
+        // * Yeni secici: div.fgrid article.card ; yoksa article.card ; yoksa eski div.items article.
+        val cards = document.select("div.fgrid article.card")
+            .ifEmpty { document.select("article.card") }
+            .ifEmpty { document.select("div.items article") }
+        val home = cards.mapNotNull { it.toMainPageResult() }
 
         val maxPage = document.select("div.pagination a, nav.pagination a, .page-numbers")
             .mapNotNull { it.text().trim().toIntOrNull() }
@@ -65,9 +72,22 @@ class SetFilmIzle : MainAPI() {
     }
 
     private fun Element.toMainPageResult(): SearchResponse? {
-        val title     = this.selectFirst("h2")?.text() ?: return null
-        val href      = fixUrlNull(this.selectFirst("a")?.attr("href")) ?: return null
-        val posterUrl = fixUrlNull(this.selectFirst("img")?.attr("data-src"))
+        val title     = this.selectFirst("h2")?.text()?.trim()
+            ?: this.selectFirst("img")?.attr("alt")?.trim()
+            ?: return null
+        // * 2026-12-16: kartin <a href> DISINDA: <a class="card-link" href=...><article class="card">.
+        // * Eski selectFirst("a") kart icinde a yoktu -> null. closest("a") ile dis kabuk bulunur.
+        val href      = fixUrlNull(
+            this.selectFirst("a")?.attr("href")
+                ?: this.closest("a")?.attr("href")
+                ?: this.parent()?.selectFirst("a")?.attr("href")
+        ) ?: return null
+        // * 2026-12-16: poster img.SRC'de (data-src yok); ikisi de denenir.
+        val imgEl     = this.selectFirst("div.poster img") ?: this.selectFirst("img")
+        val posterUrl = fixUrlNull(
+            imgEl?.attr("data-src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                ?: imgEl?.attr("src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+        )
 
         return if (href.contains("/dizi/")) {
             newTvSeriesSearchResponse(title, href, TvType.TvSeries) { this.posterUrl = posterUrl }
