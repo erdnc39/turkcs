@@ -320,14 +320,14 @@
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SelcukFlix.cs3",
         "status": 1,
-        "version": 3,
+        "version": 4,
         "name": "SelcukFlix",
         "internalName": "SelcukFlix",
         "authors": [
             "patr0n"
         ],
         "description": "SelcukFlix eklentisi.",
-        "fileSize": 33996,
+        "fileSize": 39835,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -336,7 +336,7 @@
         ],
         "iconUrl": "https://selcukflix.co/assets/favicon/favicon-32x32.png",
         "apiVersion": 1,
-        "fileHash": "sha256-293e38178e40521b1ec9dc9204b3dc7094e37f1a6d2c89b714e9de437b82bce6"
+        "fileHash": "sha256-4c92399c46c709a8c1eb88df9437c287d30784b2c1f25fdbf6364a6fc2a4edb0"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SetFilmIzle.cs3",
