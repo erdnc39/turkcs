@@ -63,14 +63,14 @@
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/Dizilla.cs3",
         "status": 1,
-        "version": 92,
+        "version": 93,
         "name": "Dizilla",
         "internalName": "Dizilla",
         "authors": [
             "keyiflerolsun"
         ],
         "description": "Dizilla tüm yabancı dizileri ücretsiz olarak Türkçe Dublaj ve altyazılı seçenekleri ile 1080P kalite izleyebileceğiniz yeni nesil yabancı dizi izleme siteniz.",
-        "fileSize": 36123,
+        "fileSize": 33343,
         "repositoryUrl": "https://github.com/erdnc39/turkcs",
         "language": "tr",
         "tvTypes": [
@@ -78,7 +78,7 @@
         ],
         "iconUrl": "https://www.google.com/s2/favicons?domain=dizilla.club&sz=%size%",
         "apiVersion": 1,
-        "fileHash": "sha256-25a5164a8a92dece1f5993e4ddd7be8399f53c92ebf7448177712fa51b853827"
+        "fileHash": "sha256-3afee81692218728de50649ee069e0af9cf9856658ee1585ac7d840f7c6abb90"
     },
     {
         "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziMom.cs3",
