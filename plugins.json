@@ -1,0 +1,446 @@
+[
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/CanliTV.cs3",
+        "status": 1,
+        "version": 10,
+        "name": "CanliTV",
+        "internalName": "CanliTV",
+        "authors": [
+            "Adippe",
+            "keyiflerolsun"
+        ],
+        "description": "Canlı TV",
+        "fileSize": 20480,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Live"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=tr.canlitv.team&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-d4e8de61fd99275ecda7a2c1a53da5b1643cfa42e8f6bba0c32383b722de14db"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/Ddizi.cs3",
+        "status": 1,
+        "version": 25,
+        "name": "Ddizi",
+        "internalName": "Ddizi",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "DDizi.im için Cloudstream eklentisi",
+        "fileSize": 20613,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.ddizi.tel/favicon.ico",
+        "apiVersion": 1,
+        "fileHash": "sha256-59712cbbf67abe682e89c27d45f0f26b70943afb6665904ee4cd1014ebfde9f8"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziBox.cs3",
+        "status": 1,
+        "version": 34,
+        "name": "DiziBox",
+        "internalName": "DiziBox",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "YabancÄ± Dizi izle, TÃ¼m yabancÄ± dizilerin yeni ve eski sezonlarÄ±nÄ± full hd izleyebileceÄŸiniz elit site.",
+        "fileSize": 38881,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=www.dizibox.live&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-21001cebea6011d736d6e9949394482ec6759d4f3629ee5d8c82fbe1a73d801b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/Dizilla.cs3",
+        "status": 1,
+        "version": 92,
+        "name": "Dizilla",
+        "internalName": "Dizilla",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Dizilla tüm yabancı dizileri ücretsiz olarak Türkçe Dublaj ve altyazılı seçenekleri ile 1080P kalite izleyebileceğiniz yeni nesil yabancı dizi izleme siteniz.",
+        "fileSize": 36123,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dizilla.club&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-25a5164a8a92dece1f5993e4ddd7be8399f53c92ebf7448177712fa51b853827"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziMom.cs3",
+        "status": 1,
+        "version": 70,
+        "name": "DiziMom",
+        "internalName": "DiziMom",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Binlerce yerli yabancı dizi arşivi, tüm sezonlar, kesintisiz bölümler. Sadece dizi izle, Dizimom heryerde seninle!",
+        "fileSize": 40884,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=ddizimom.net&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-aa8029bb1a18b0e0558a9c503c52b13b9c2223e1a4fee69e98e53e0ab06669e1"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPal.cs3",
+        "status": 1,
+        "version": 140,
+        "name": "DiziPal",
+        "internalName": "DiziPal",
+        "authors": [
+            "keyiflerolsun",
+            "muratcesmecioglu"
+        ],
+        "description": "en yeni dizileri gÃ¼venli ve hÄ±zlÄ± ÅŸekilde sunar.",
+        "fileSize": 60742,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "iconUrl": "https://dizipal1563.com/assets/favicon/favicon-32x32.png?v=3",
+        "apiVersion": 1,
+        "fileHash": "sha256-b70329fecaf2c0239240de53777bb0ad2a8d983b552d8ffaa6a8ecb220143eed"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPalOriginal.cs3",
+        "status": 1,
+        "version": 127,
+        "name": "DiziPalOriginal",
+        "internalName": "DiziPalOriginal",
+        "authors": [
+            "keyiflerolsun",
+            "muratcesmecioglu"
+        ],
+        "description": "en yeni dizileri gÃ¼venli ve hÄ±zlÄ± ÅŸekilde sunar.",
+        "fileSize": 52212,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "iconUrl": "https://chessplyimages.cfd/uploads/site/favicon-32x32.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-6fc8263c5bbde0923cd57c981bea0e41551eff072343824ff715829ad280031b"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziPod.cs3",
+        "status": 1,
+        "version": 4,
+        "name": "DiziPod",
+        "internalName": "DiziPod",
+        "authors": [
+            "patr0n"
+        ],
+        "description": "Yabancı dizi ve film izleme platformu. Altyazılı yabancı dizi ve film izle.",
+        "fileSize": 23549,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries",
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=dizipod.com&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-565e674528f240e3a7616b6277d8719049f00972f0279f8629508061b81526b1"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/DiziYou.cs3",
+        "status": 1,
+        "version": 28,
+        "name": "DiziYou",
+        "internalName": "DiziYou",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Diziyou en kaliteli Türkçe dublaj ve altyazılı yabancı dizi izleme sitesidir. Güncel ve efsanevi dizileri 1080p Full HD kalitede izlemek için hemen tıkla!",
+        "fileSize": 16297,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "iconUrl": "https://cdn.diziyou.one/wp-content/uploads/2020/04/diziyou-favicon.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-e74b8f0849b8044f75f33d137334a827bd7da6585e29f37cddc51c2f4e843d0e"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/FilmMakinesi.cs3",
+        "status": 1,
+        "version": 61,
+        "name": "FilmMakinesi",
+        "internalName": "FilmMakinesi",
+        "authors": [
+            "keyiflerolsun",
+            "usdogu"
+        ],
+        "description": "Film Makinesi, en yeni ve en güncel filmleri sitemizde full HD kalite farkı ile izleyebilirsiniz. HD film izle denildiğinde akla gelen en kaliteli film izleme sitesi.",
+        "fileSize": 34222,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=filmmakinesi.film&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-d2ecca16f8bc8f59ebe6dae03d8bc12a2254a248f9971a7f2e5cc35406268e48"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/FilmModu.cs3",
+        "status": 1,
+        "version": 20,
+        "name": "FilmModu",
+        "internalName": "FilmModu",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Film modun geldiyse yüksek kalitede en yeni filmleri izle, 1080p izleyebileceğiniz reklamsiz film sitesi.",
+        "fileSize": 18683,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie"
+        ],
+        "iconUrl": "https://www.filmmodu.one/icon/favicon.ico",
+        "apiVersion": 1,
+        "fileHash": "sha256-844057e661383f4776861bef170774b3b707b61b6796e563607f0ef4a2eee8c9"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/HDFilmCehennemi.cs3",
+        "status": 1,
+        "version": 56,
+        "name": "HDFilmCehennemi",
+        "internalName": "HDFilmCehennemi",
+        "authors": [
+            "hexated",
+            "keyiflerolsun"
+        ],
+        "description": "Türkiye'nin en hızlı hd film izleme sitesi",
+        "fileSize": 46560,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=hdfilmcehennemi.com&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-18c4dcb9887b230574c0cfd88c882434616dce9a503e915599863e86c2ad7788"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/InatBox.cs3",
+        "status": 1,
+        "version": 44,
+        "name": "InatBox",
+        "internalName": "InatBox",
+        "authors": [
+            "JustRelaxable",
+            "keyiflerolsun"
+        ],
+        "description": "Ä°natBox cloudstream eklentisidir. SevdiÄŸiniz yayÄ±n platformlarÄ±nÄ± ve canlÄ± maÃ§larÄ± burada bulabilirsiniz.",
+        "fileSize": 43725,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "Live"
+        ],
+        "iconUrl": "https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEh3vCp6N1K4bECoYRQD-cisJF2_6V_Hk01ZhDmoPR2JuM8O5qr4MqrPO1munM9cRlleBBSK6odYhLtDBWv4E3vhPhynlmS5hVVtJZShHoGA5REQ8_3v8SIlccTEqzVQu2UJyNYQdJNrKIfWy66RQeT0D-CcmFCbHPz5023H6p2v5fv4NVloZ5Rqo_yGrIY/s320/iNat-Box-App.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-cdc1b64ea6384c71e141a32eb411fcdd3a6dc2848dc0c987140c4123cca1d3aa"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/JetFilmizle.cs3",
+        "status": 1,
+        "version": 50,
+        "name": "JetFilmizle",
+        "internalName": "JetFilmizle",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Binlerce Film İzleme Seçeneğiyle En İyi Film İzleme Sitesi",
+        "fileSize": 22449,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=https://jetfilmizle.de&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-95d16698401c03e969f06319bf80721d86e198728aa30bdb5f6c85582b0ab91c"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/RecTV.cs3",
+        "status": 1,
+        "version": 117,
+        "name": "RecTV",
+        "internalName": "RecTV",
+        "authors": [
+            "keyiflerolsun",
+            "yusiqo",
+            "inatchii",
+            "JustRelaxable"
+        ],
+        "description": "RecTv APK, TÃ¼rkiyeâ€™deki en popÃ¼ler Ã‡evrimiÃ§i Medya AkÄ±ÅŸ platformlarÄ±ndan biridir. Filmlerin, CanlÄ± SporlarÄ±n, Web Dizilerinin ve Ã§ok daha fazlasÄ±nÄ±n keyfini Ã¼cretsiz Ã§Ä±karÄ±n.",
+        "fileSize": 30349,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "Live",
+            "TvSeries"
+        ],
+        "iconUrl": "https://rectv.org.tr/wp-content/uploads/2024/11/rectv-modified.webp",
+        "apiVersion": 1,
+        "fileHash": "sha256-fafa7fb9270752c6e5fd5ae47bc1854d7e4c88b9567bd1504f2397fa75f24fe3"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SelcukFlix.cs3",
+        "status": 1,
+        "version": 3,
+        "name": "SelcukFlix",
+        "internalName": "SelcukFlix",
+        "authors": [
+            "patr0n"
+        ],
+        "description": "SelcukFlix eklentisi.",
+        "fileSize": 33996,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://selcukflix.co/assets/favicon/favicon-32x32.png",
+        "apiVersion": 1,
+        "fileHash": "sha256-293e38178e40521b1ec9dc9204b3dc7094e37f1a6d2c89b714e9de437b82bce6"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SetFilmIzle.cs3",
+        "status": 1,
+        "version": 34,
+        "name": "SetFilmIzle",
+        "internalName": "SetFilmIzle",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Setfilmizle sitemizde, donma yaşamadan Türkçe dublaj ve altyazılı filmleri ile dizileri muhteşem 1080p full HD kalitesinde izleyebilirsiniz.",
+        "fileSize": 27669,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=www.setfilmizle.uk&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-3353a8cce86a9a2f2eadca519f6eadaa436fc9cc4e6c6eaa47f4dba2fb66f842"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SezonlukDizi.cs3",
+        "status": 1,
+        "version": 9,
+        "name": "SezonlukDizi",
+        "internalName": "SezonlukDizi",
+        "authors": [
+            "keyiflerolsun",
+            "JustRelaxable"
+        ],
+        "description": "Güncel ve eski dizileri en iyi görüntü kalitesiyle bulabileceğiniz yabancı dizi izleme siteniz.",
+        "fileSize": 21851,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "TvSeries"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=sezonlukdizi6.com&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-d20e1936290d33d0aa1ea07a262b371bcfcd866e56363cc2dcf1c1abd60eb91a"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/SinemaCX.cs3",
+        "status": 1,
+        "version": 27,
+        "name": "SinemaCX",
+        "internalName": "SinemaCX",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Güncel ve en iyi yabancı filmleri yüksek görüntü kalitesinde, Türkçe dublaj ve altyazı seçenekleriyle filmleri full izleyin.",
+        "fileSize": 17491,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=www.sinema.cx&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-07fe7e9a99a08e675c66f7a081427dd8edc48142cc2d4197d90b1709139de782"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/Sinewix.cs3",
+        "status": 1,
+        "version": 2,
+        "name": "Sinewix",
+        "internalName": "Sinewix",
+        "authors": [
+            "patr0n",
+            "keyiflerolsun"
+        ],
+        "description": "Sinewix | Ücretsiz Film - Dizi - Anime İzleme Uygulaması",
+        "fileSize": 26760,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie",
+            "TvSeries",
+            "Anime"
+        ],
+        "iconUrl": "https://play-lh.googleusercontent.com/brwGNmr7IjA_MKk_TTPs0va10hdKE_bD_a1lnKoiMuCayW98EHpRv55edA6aEoJlmwfX",
+        "apiVersion": 1,
+        "fileHash": "sha256-b006775c37981e0b7ffd95ef11bc1c5dbf69504cbec8fe5928d8f41b005091f4"
+    },
+    {
+        "url": "https://raw.githubusercontent.com/erdnc39/turkcs/builds/WebteIzle.cs3",
+        "status": 1,
+        "version": 21,
+        "name": "WebteIzle",
+        "internalName": "WebteIzle",
+        "authors": [
+            "keyiflerolsun"
+        ],
+        "description": "Her türlü filmi ister dublaj ister altyazılı, en kaliteli bir şekilde izleyebileceğiniz arşivi en geniş gerçek film izleme siteniz.",
+        "fileSize": 24117,
+        "repositoryUrl": "https://github.com/erdnc39/turkcs",
+        "language": "tr",
+        "tvTypes": [
+            "Movie"
+        ],
+        "iconUrl": "https://www.google.com/s2/favicons?domain=webteizle3.xyz&sz=%size%",
+        "apiVersion": 1,
+        "fileHash": "sha256-c014c951be6263c0eea12449fa1ebf5b0cbd309bf7359afff7dc4f9720540d63"
+    }
+]

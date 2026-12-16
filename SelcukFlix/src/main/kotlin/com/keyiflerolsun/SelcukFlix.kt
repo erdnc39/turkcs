@@ -1,6 +1,7 @@
 package com.keyiflerolsun
 
 import android.util.Base64
+import android.util.Log
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.lagradost.cloudstream3.*
@@ -10,8 +11,11 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import org.jsoup.Jsoup
 import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
+import java.security.MessageDigest
 
 private const val PRIVATE_AES_KEY = "9bYMCNQiWsXIYFWYAu7EkdsSbmGBTyUI"
 private val jacksonMapper = ObjectMapper()
@@ -80,6 +84,89 @@ class SelcukFlix : MainAPI() {
             val root   = jacksonMapper.readTree(script)
             root?.get("props")?.get("pageProps")?.get("secureData")?.asText()
         } catch (_: Exception) { null }
+    }
+
+    // ---------------------------------------------------------------------------
+    // 2026-12-16: SELCUKFLIX NEXT.JS (APP ROUTER) YENI ZINCIRI
+    //   Site eski __NEXT_DATA__/secureData/RelatedResults yapisindan Next.js
+    //   app-router'a gecmis. Eski loadLinks bu yuzden hep false donuyordu.
+    //
+    //   Sayfada self.__next_f.push([1,"..."]) flight chunk'lari var; birlestirilince
+    //   JSON icinde  "player":{"enc":{"ciphertext","iv","salt"},"k":"<32 char>"}  bulunur.
+    //   Decrypt: PBKDF2-HMAC-SHA512, 999 iterasyon, salt=hex -> 32B AES-256-CBC,
+    //            iv=hex; sonuc:  //four.pichive.online/iframe.php?v=<hex>
+    //   iframe:  window.NP_CONFIG icinde sources[0].master = .../nm.php?v=<token>
+    //            ve gate={"n":"<12>","b":12}
+    //   NP_GATE: window.NP_GATE=function(n, sha256fn){ var SALT=String.fromCharCode(...);
+    //            for(p=0;;p++){ var a=p.toString(36); if((sha256(a+"|"+SALT+"|"+n)[0]&4095)==0) return a } }
+    //            master URL'sine "&p="+a eklenir. -> master 200 (#EXTM3U)
+    //   Kanit (2026-12-16): varyant EXTINF=696, segment 524288 B, ilk bayt 0x47 MPEG-TS.
+    // ---------------------------------------------------------------------------
+    private fun nextFlight(html: String): String {
+        val sb = StringBuilder()
+        val rx = Regex("""self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)""")
+        rx.findAll(html).forEach { m ->
+            val ham = m.groupValues[1]
+            try {
+                val unescaped = jacksonMapper.readValue("\"$ham\"", String::class.java)
+                sb.append(unescaped)
+            } catch (_: Exception) {
+                sb.append(ham)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun pbkdf2Decrypt(ciphertext: String, ivHex: String, saltHex: String, k: String): String? {
+        return try {
+            val ct = Base64.decode(ciphertext, Base64.DEFAULT)
+            val iv = hexToBytes(ivHex)
+            val salt = hexToBytes(saltHex)
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512")
+            val spec = PBEKeySpec(k.toCharArray(), salt, 999, 256)
+            val keyBytes = factory.generateSecret(spec).encoded
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), IvParameterSpec(iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        } catch (_: Exception) { null }
+    }
+
+    private fun hexToBytes(hex: String): ByteArray {
+        val clean = hex.trim()
+        val out = ByteArray(clean.length / 2)
+        for (i in out.indices) {
+            out[i] = clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+        return out
+    }
+
+    private fun sha256FirstWord(data: String): Int {
+        val d = MessageDigest.getInstance("SHA-256").digest(data.toByteArray(Charsets.UTF_8))
+        return ((d[0].toInt() and 0xFF) shl 24) or
+                ((d[1].toInt() and 0xFF) shl 16) or
+                ((d[2].toInt() and 0xFF) shl 8) or
+                (d[3].toInt() and 0xFF)
+    }
+
+    private fun base36(n: Long): String {
+        if (n == 0L) return "0"
+        val digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        val sb = StringBuilder()
+        var x = n
+        while (x > 0) { sb.append(digits[(x % 36).toInt()]); x /= 36 }
+        return sb.reverse().toString()
+    }
+
+    /** NP_GATE: SALT iframe HTML'inde String.fromCharCode(...) olarak gelir. */
+    private fun solveGate(n: String, sabit: String): String {
+        var p = 0L
+        while (true) {
+            val a = base36(p)
+            val u = sha256FirstWord("$a|$sabit|$n")
+            if ((u and 4095) == 0) return a
+            p++
+            if (p > 50_000_000L) return ""
+        }
     }
 
     private fun fixPosterUrl(raw: String?): String? {
@@ -317,6 +404,9 @@ class SelcukFlix : MainAPI() {
     ): Boolean {
         val html = app.get(data, interceptor = interceptor).text
 
+        // * 2026-12-16: ONCE YENI NEXT.JS ZINCIRI (eski secureData yok, 0 eslesme).
+        if (linklerNext(html, data, subtitleCallback, callback)) return true
+
         val secureDataRaw = extractSecureData(html) ?: return false
         val jsonText      = decodeSecureData(secureDataRaw) ?: return false
         val json: JsonNode = try { jacksonMapper.readTree(jsonText) } catch (_: Exception) { return false }
@@ -358,5 +448,59 @@ class SelcukFlix : MainAPI() {
 
         loadExtractor(finalUrl, data, subtitleCallback, callback)
         return true
+    }
+
+    /** 2026-12-16: Next.js flight -> enc decrypt -> pichive iframe -> gate -> master. */
+    private suspend fun linklerNext(
+        html: String,
+        sayfaUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        return try {
+            val ham = nextFlight(html)
+            if (!ham.contains("\"enc\"")) return false
+
+            val encCt = Regex(""""ciphertext"\s*:\s*"([^"]+)"""").find(ham)?.groupValues?.get(1) ?: return false
+            val encIv = Regex(""""iv"\s*:\s*"([^"]+)"""").find(ham)?.groupValues?.get(1) ?: return false
+            val encSalt = Regex(""""salt"\s*:\s*"([^"]+)"""").find(ham)?.groupValues?.get(1) ?: return false
+            val k = Regex(""""k"\s*:\s*"([^"]+)"""").find(ham)?.groupValues?.get(1) ?: return false
+
+            val duz = pbkdf2Decrypt(encCt, encIv, encSalt, k) ?: return false
+            var iframe = duz.trim()
+            if (iframe.startsWith("//")) iframe = "https:$iframe"
+            if (!iframe.startsWith("http")) iframe = fixUrl(iframe)
+
+            val iframeHtml = app.get(iframe, headers = mapOf("Referer" to mainUrl + "/")).text
+            val masterBase = Regex(""""master"\s*:\s*"([^"]+)"""").find(iframeHtml)?.groupValues?.get(1) ?: return false
+            val gateN = Regex(""""gate"\s*:\s*\{\s*"n"\s*:\s*"([^"]+)"""").find(iframeHtml)?.groupValues?.get(1) ?: return false
+
+            // NP_GATE sabiti: window.NP_GATE=function(...){var X=String.fromCharCode(52,81,...);
+            val sabitMatch = Regex("""NP_GATE\s*=\s*function\([^)]*\)\s*\{[^}]*?String\.fromCharCode\(([\d,\s]+)\)""").find(iframeHtml)
+            val sabit = sabitMatch?.groupValues?.get(1)?.split(",")?.map { it.trim().toInt().toChar() }?.joinToString("") ?: ""
+            val p = if (sabit.isNotEmpty()) solveGate(gateN, sabit) else ""
+            val master = if (p.isNotEmpty()) "$masterBase&p=$p" else masterBase
+
+            callback.invoke(
+                newExtractorLink(
+                    source = this.name,
+                    name   = "${this.name} (pichive)",
+                    url    = master,
+                    type   = ExtractorLinkType.M3U8
+                ) {
+                    this.referer = "https://four.pichive.online/"
+                    this.headers = mapOf(
+                        "Referer" to "https://four.pichive.online/",
+                        "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+                    )
+                    quality = Qualities.Unknown.value
+                }
+            )
+            Log.d("SLX", "pichive master: $master (p=$p)")
+            true
+        } catch (e: Exception) {
+            Log.e("SLX", "next zinciri hata: ${e.message}")
+            false
+        }
     }
 }

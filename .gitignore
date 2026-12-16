@@ -3,32 +3,7 @@
 /local.properties
 /.idea
 .DS_Store
-/build
-**/build
 /captures
 .externalNativeBuild
-.cxx
 local.properties
 .vscode
-
-# yerel test sunucusu agirladigi icin APK repoya girmez
-*.apk
-.py
-
-# test sunucusu artiklari
-test_sayfasi/_*.txt
-*.jks
-*.idsig
-test_sayfasi/apk_deneme/base.apk
-
-# ekran goruntuleri ve yerel artiklar
-ekran*.png
-ekran_*.png
-test_sayfasi/_*.txt
-test_sayfasi/canli_cache.json
-__pycache__/
-tv_*.png
-
-# Otomasyon raporlari (her kosuda degisir, commit edilmez)
-araclar/saglik_rapor.json
-araclar/tarayici_test_sonuc.json
