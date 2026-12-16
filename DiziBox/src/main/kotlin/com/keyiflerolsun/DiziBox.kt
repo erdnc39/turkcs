@@ -108,8 +108,9 @@ class DiziBox : MainAPI() {
         // * ayni 1.6 MB'lik sayfanin 6 kez indirilmesiydi: 47 sn, sifir ek
         // * bilgi. Hem timeout'un hem "kategoriler ayni" sikayetinin sebebi bu.
         // * Artik TEK istek yapilir, tekrarlar baslik bazinda elenir.
-        "${mainUrl}/tum-bolumler/SAYFA"                                        to "Son Bölümler",
-        "${mainUrl}/dizi-arsivi/SAYFA"                                         to "Dizi Arşivi"
+        // * 2026-12-16: cihaz sikayeti "2 genel ise yaramaz kategori". Site /dizi-arsivi/
+        // *   ve /tum-bolumler/ ayni dizi kartlarini donduruyor; tek "Son Bölümler" yeter.
+        "${mainUrl}/tum-bolumler/SAYFA"                                        to "Son Bölümler"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
@@ -179,7 +180,10 @@ class DiziBox : MainAPI() {
         }.ifBlank { return null }
         val href  = fixUrlNull(linkEl.attr("href")) ?: return null
         val imgEl = this.selectFirst("img.main-cover") ?: this.selectFirst("img")
-        val img   = fixUrlNull(imgEl?.attr("src"))
+        val img   = fixUrlNull(
+            imgEl?.attr("data-src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                ?: imgEl?.attr("src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+        )
 
         return newTvSeriesSearchResponse(title, href, TvType.TvSeries) {
             this.posterUrl = img
@@ -195,7 +199,12 @@ class DiziBox : MainAPI() {
             ?: titleEl?.text()?.trim()
             ?: this.selectFirst("img")?.attr("alt") ?: return null
         val imgEl   = this.selectFirst("img.afis") ?: this.selectFirst("img")
-        val imgUrl  = fixUrlNull(imgEl?.attr("data-src")?.takeIf { it.isNotBlank() } ?: imgEl?.attr("src"))
+        // * 2026-12-16: cihazda "tum gorseller bos". WP lazy-load: src data:image/png;base64
+        // *   yer tutucu, gercek afis data-src'de. data: placeholder'lar haric tutulur.
+        val imgUrl  = fixUrlNull(
+            imgEl?.attr("data-src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+                ?: imgEl?.attr("src")?.takeIf { it.isNotBlank() && !it.startsWith("data:") }
+        )
         val href    = fixUrlNull(titleEl?.attr("href")
             ?: this.selectFirst("a")?.attr("href")) ?: return null
         val rating  = this.selectFirst("span.label-imdb b")?.text()?.trim()
