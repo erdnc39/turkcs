@@ -473,11 +473,13 @@ def _ozel_zincirler(html, taban, s):
         sabit = "".join(chr(int(x.strip())) for x in sabm.group(1).split(","))
         sabitVar_m = _re.search(r'(?:^|[;{])var\s+(\w+)\s*=\s*String\.fromCharCode', kod)
         sabitVar = sabitVar_m.group(1) if sabitVar_m else ""
-        tam = _re.search(r'\((\w+\([^()]*\))\[(\d+)\]\s*&\s*4095', kod)
+        # * 2026-12-18: esik iki bicimde: [K]&4095 (eski) veya [K]>>>20 (yeni, ayni ust 12 bit sifir)
+        tam = _re.search(r'\((\w+\([^()]*\))\[(\d+)\]\s*(?:&\s*4095|>>>\s*20)', kod)
         if not tam:
             return master
         cagri = tam.group(1)
         kelime = int(tam.group(2))
+        ustBit = ">>>" in kod
         ifade = cagri[cagri.index("(") + 1:cagri.rindex(")")]
         taban = 36 if "toString(36)" in kod else 10
         dg = _re.search(r'for\(var\s+(\w+)\s*=\s*0;.*?\{var\s+(\w+)\s*=\s*\1\.toString', kod)
@@ -508,7 +510,7 @@ def _ozel_zincirler(html, taban, s):
             off = kelime * 4
             if off + 4 <= len(h):
                 w = int.from_bytes(h[off:off + 4], "big")
-                if (w & 4095) == 0:
+                if ((w >> 20) == 0 if ustBit else (w & 4095) == 0):
                     return master + "&p=" + ps
             pz += 1
         return master

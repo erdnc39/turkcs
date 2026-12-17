@@ -379,9 +379,12 @@ class Dizilla : MainAPI() {
         if (sabit.isEmpty()) return null
         // vector: (_npu(IFADE)[KELIME]&4095)  — IFADE icinde tirnakli ':' var.
         // Regex: once tam cagri (_npu(...))[n] yakalanir, sonra ic arguman cikarilir.
-        val tam = Regex("""\((\w+\([^()]*\))\[(\d+)\]\s*&\s*4095""").find(kod) ?: return null
-        val cagri = tam.groupValues[1]                 // _npu(_gq+':'+_cgwb+':'+_eah)
+        // * 2026-12-17 gece: esik iki bicimde gelebiliyor:
+        // *   [K] & 4095  (eski)   veya   [K] >>> 20   (yeni, ayni "ust 12 bit sifir")
+        val tam = Regex("""\((\w+\([^()]*\))\[(\d+)\]\s*(?:&\s*4095|>>>\s*20)""").find(kod) ?: return null
+        val cagri = tam.groupValues[1]
         val kelime = tam.groupValues[2].toIntOrNull() ?: return null
+        val ustBit = kod.contains(">>>")
         val ifade = cagri.substring(cagri.indexOf('(') + 1, cagri.lastIndexOf(')'))
         val taban = if (kod.contains("toString(36)")) 36 else 10
         // dongu degiskeni: for(var _wc=0; _wc<1e8; _wc++){ var _eah=_wc.toString(..
@@ -393,7 +396,7 @@ class Dizilla : MainAPI() {
         return mapOf(
             "sabit" to sabit, "kelime" to kelime, "taban" to taban,
             "parcalar" to parcalar, "pDegisken" to pDegisken,
-            "nParam" to nParam, "sabitVar" to sabitVar
+            "nParam" to nParam, "sabitVar" to sabitVar, "ustBit" to ustBit
         )
     }
 
@@ -407,6 +410,7 @@ class Dizilla : MainAPI() {
         val pDegisken = kural["pDegisken"] as String
         val nParam = kural["nParam"] as String
         val sabitVar = kural["sabitVar"] as String
+        val ustBit = kural["ustBit"] as Boolean
         var p = 0L
         while (p < 100_000_000L) {
             val ps = if (taban == 36) base36(p) else p.toString()
@@ -426,7 +430,8 @@ class Dizilla : MainAPI() {
             if (off + 4 <= d.size) {
                 val w = ((d[off].toInt() and 0xFF) shl 24) or ((d[off + 1].toInt() and 0xFF) shl 16) or
                         ((d[off + 2].toInt() and 0xFF) shl 8) or (d[off + 3].toInt() and 0xFF)
-                if ((w and 4095) == 0) return ps
+                val sifir = if (ustBit) (w ushr 20) == 0 else (w and 4095) == 0
+                if (sifir) return ps
             }
             p++
         }
