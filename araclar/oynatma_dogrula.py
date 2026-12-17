@@ -436,12 +436,28 @@ def _ozel_zincirler(html, taban, s):
         if not mbase:
             return None
         master = mbase.group(1)
+        # 2026-12-17: NP_GATE kurali degisti (base10, word[7], n:sabit:p).
+        # Kural iframe HTML'indeki NP_GATE kodundan parse edilir; sabit kural yazilmaz.
         g = _re.search(r'"gate"\s*:\s*\{\s*"n"\s*:\s*"([^"]+)"', t_ife)
-        sab = _re.search(r'NP_GATE\s*=\s*function\([^)]*\)\s*\{[^}]*?String\.fromCharCode\(([\d,\s]+)\)', t_ife)
-        if not g or not sab:
+        kodm = _re.search(r'NP_GATE\s*=\s*function\(\w+,\w+\)\s*\{(.*?)\}\s*;', t_ife, _re.S)
+        if not g or not kodm:
             return master
+        kod = kodm.group(1)
         n = g.group(1)
-        sabit = "".join(chr(int(x.strip())) for x in sab.group(1).split(","))
+        sabm = _re.search(r'fromCharCode\(([\d,\s]+)\)', kod)
+        if not sabm:
+            return master
+        sabit = "".join(chr(int(x.strip())) for x in sabm.group(1).split(","))
+        tam = _re.search(r'\((\w+\([^()]*\))\[(\d+)\]\s*&\s*4095', kod)
+        if not tam:
+            return master
+        cagri = tam.group(1)
+        kelime = int(tam.group(2))
+        ifade = cagri[cagri.index("(") + 1:cagri.rindex(")")]
+        taban = 36 if "toString(36)" in kod else 10
+        dg = _re.search(r'for\(var\s+(\w+)\s*=\s*0;.*?\{var\s+(\w+)\s*=\s*\1\.toString', kod)
+        pdeg = dg.group(2) if dg else "p"
+        parcalar = [x.strip() for x in ifade.split("+")]
         def _b36(x):
             d = "0123456789abcdefghijklmnopqrstuvwxyz"
             o = ""
@@ -449,13 +465,26 @@ def _ozel_zincirler(html, taban, s):
                 o = d[x % 36] + o; x //= 36
             return o or "0"
         pz = 0
-        while True:
-            a = _b36(pz)
-            h = _h.sha256((a + "|" + sabit + "|" + n).encode()).digest()
-            if int.from_bytes(h[:4], "big") & 4095 == 0:
-                break
+        while pz < 100_000_000:
+            ps = _b36(pz) if taban == 36 else str(pz)
+            sb = ""
+            for parca in parcalar:
+                if parca == "_gq":
+                    sb += n
+                elif parca == pdeg:
+                    sb += ps
+                elif parca.strip('"\'') in (":", "|"):
+                    sb += parca.strip('"\'')
+                else:
+                    sb += sabit
+            h = _h.sha256(sb.encode()).digest()
+            off = kelime * 4
+            if off + 4 <= len(h):
+                w = int.from_bytes(h[off:off + 4], "big")
+                if (w & 4095) == 0:
+                    return master + "&p=" + ps
             pz += 1
-        return master + "&p=" + a
+        return master
 
     # (b) Dizilla: flight/ham HTML icinde pichive iframe src
     _pich = re.findall(r'(https?://[a-z0-9.\-]*pichive\.online/iframe\.php\?v=[a-f0-9]+)', html)
