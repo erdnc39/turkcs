@@ -213,6 +213,58 @@ override suspend fun loadLinks(
 ): Boolean {
     val document = app.get(data, headers = getHeaders(mainUrl)).document
 
+    // * 2026-12-17: ddizi.tel YENI OYNATICI (Playwright ile olculdu):
+    // *   /diziler/<id>/<slug> sayfasinda <iframe> YOK; bolum linki
+    // *     https://www.ddizi.tel/izle/<id>/<slug>.htm -> o sayfada
+    // *     <iframe src="/player/oynat/<hash>">
+    // *   player sayfasi: sources:[{file:"https://video.twimg.com/amplify_video/.../pl/....m3u8?tag=29"}]
+    // *   twitter CDN: Referer=https://twitter.com/  (ddizi referer'i 403!)
+    // *   master 4 varyant; varyant video-only + EXT-X-MAP init + .m4s fMP4 (moof+mdat, 27534 B).
+    // *   (Ses ayri EXT-X-MEDIA audio grubunda; CloudStream'in oynaticisi grubu cozer.)
+    if (!data.contains("/izle/")) {
+        try {
+            val izleUrl = document.selectFirst("a[href*='/izle/']")?.attr("href")
+                ?.let { fixUrl(it) }
+            if (izleUrl != null) {
+                val izleDoc = app.get(izleUrl, headers = getHeaders(data)).document
+                val playerIframe = izleDoc.select("iframe").map { it.attr("src") }
+                    .firstOrNull { it.contains("/player/oynat/") }
+                if (playerIframe != null) {
+                    val playerUrl = if (playerIframe.startsWith("http")) playerIframe else fixUrl(playerIframe)
+                    val playerDoc = app.get(playerUrl, headers = getHeaders(izleUrl)).document
+                    val jwScript = playerDoc.select("script").firstOrNull {
+                        it.html().contains("sources") && it.html().contains("file:")
+                    }
+                    val fileUrl = jwScript?.let {
+                        Regex("""file\s*:\s*["']([^"']+)["']""").find(it.html())?.groupValues?.get(1)
+                    }
+                    if (fileUrl != null && fileUrl.startsWith("http")) {
+                        Log.d("DDizi:", "twitter fileUrl » $fileUrl")
+                        callback.invoke(
+                            newExtractorLink(
+                                source = name,
+                                name = "$name - twitter",
+                                url = fileUrl,
+                                type = ExtractorLinkType.M3U8
+                            ) {
+                                this.quality = Qualities.Unknown.value
+                                this.referer = "https://twitter.com/"
+                                this.headers = mapOf(
+                                    "Referer"    to "https://twitter.com/",
+                                    "User-Agent" to USER_AGENT,
+                                    "Accept"     to "*/*"
+                                )
+                            }
+                        )
+                        return true
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Log.e("DDizi:", "yeni oynatici zinciri hata: ${e.message}")
+        }
+    }
+
     // Check for iframe with YouTube in src
     val iframeSrc = document.selectFirst("iframe")?.attr("src")
     if (iframeSrc?.contains("youtube", ignoreCase = true) == true) {

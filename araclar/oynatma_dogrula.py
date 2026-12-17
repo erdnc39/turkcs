@@ -88,6 +88,9 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
         _hdr["Accept"] = "*/*"
         if _fb:
             _hdr["x-sp"] = _xsp_uret(_fb[0], _fb[1])
+    if "video.twimg.com" in url:
+        # * 2026-12-17 (Ddizi): twitter master/varyant ddizi referer'iyle 403; twitter ile 200
+        _hdr["Referer"] = "https://twitter.com/"
     try:
         r = s.get(url, headers=_hdr, timeout=30, stream=True)
     except Exception as e:
@@ -123,6 +126,9 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
             alt_ref = "https://four.pichive.online/"
         elif "fastplay.mom" in url:
             alt_ref = "https://fastplay.mom/"
+        elif "video.twimg.com" in url:
+            # * 2026-12-17 (Ddizi): twitter video master/varyant ddizi referer'iyle 403, twitter ile 200
+            alt_ref = "https://twitter.com/"
         else:
             alt_ref = "https://videopark.top/" if "erikkalinina1994.workers.dev" in url else url
         return manifestten_segment(s, urljoin(url, satirlar[0]), alt_ref, derinlik + 1)
@@ -146,6 +152,8 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
             seg_ref = "https://four.pichive.online/"
         elif "erikkalinina1994.workers.dev" in url:
             seg_ref = "https://videopark.top/"
+        elif "video.twimg.com" in url:
+            seg_ref = "https://twitter.com/"
         else:
             seg_ref = url
         rs = s.get(seg, headers={"Referer": seg_ref}, timeout=40, stream=True)
@@ -590,6 +598,31 @@ def _ozel_zincirler(html, taban, s):
                             _sat = [l.strip() for l in _r4.text.splitlines() if l.strip() and not l.startswith("#")]
                             if _sat:
                                 out.append(_sat[0])
+    except Exception:
+        pass
+
+    # --- 2026-12-17: Ddizi /diziler/<id>/<slug> -> ilk /izle/...htm -> /player/oynat/<hash> -> jwplayer file ---
+    try:
+        if "ddizi" in (taban or "") and "/izle/" not in (taban or ""):
+            _il = re.search(r'href="(https?://www\.ddizi\.tel/izle/[^"]+)"', html)
+            if _il:
+                _iz = _il.group(1)
+                _ih = s.get(_iz, headers={"Referer": taban}, timeout=25).text
+                _pifr = re.search(r'<iframe[^>]*src="(/player/oynat/[^"]+)"', _ih)
+                if _pifr:
+                    _pu = urljoin(_iz, _pifr.group(1))
+                    _pr = s.get(_pu, headers={"Referer": _iz}, timeout=25)
+                    _pm = re.search(r'file\s*:\s*"([^"]+)"', _pr.text)
+                    if _pm:
+                        out.append(_pm.group(1).replace("\\/", "/"))
+        elif "/izle/" in (taban or "") and "ddizi" in (taban or ""):
+            pifr = re.search(r'<iframe[^>]*src="(/player/oynat/[^"]+)"', html)
+            if pifr:
+                pu = urljoin(taban, pifr.group(1))
+                _pr = s.get(pu, headers={"Referer": taban}, timeout=25)
+                _pm = re.search(r'file\s*:\s*"([^"]+)"', _pr.text)
+                if _pm:
+                    out.append(_pm.group(1).replace("\\/", "/"))
     except Exception:
         pass
     return out
