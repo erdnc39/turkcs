@@ -75,12 +75,21 @@ def _aes_coz(veri, anahtar, iv):
     return duz
 
 
-def manifestten_segment(s, url, referer, derinlik=0):
+def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
     """m3u8 ise varyant->segment; mp4 ise kendisi. (bayt, kanit, segment_url, hata)"""
     if derinlik > 3:
         return None, None, url, "cok fazla varyant"
+    # 2026-12-17: fastplay (SetFilmIzle) manifestleri x-sp header'i ister (tek kullanimlik).
+    _fb = _fastplay_sp.get("url")
+    _hdr = {"Referer": referer} if referer else {}
+    if ek_header:
+        _hdr.update(ek_header)
+    if "fastplay.mom" in url:
+        _hdr["Accept"] = "*/*"
+        if _fb:
+            _hdr["x-sp"] = _xsp_uret(_fb[0], _fb[1])
     try:
-        r = s.get(url, headers={"Referer": referer} if referer else {}, timeout=30, stream=True)
+        r = s.get(url, headers=_hdr, timeout=30, stream=True)
     except Exception as e:
         return None, None, url, "istek: " + type(e).__name__
     if r.status_code >= 400:
@@ -112,6 +121,8 @@ def manifestten_segment(s, url, referer, derinlik=0):
         # 2026-12-16: pichive (SelcukFlix + Dizilla) master/varyant da kendi referer'ini ister.
         if "pichive.online" in url:
             alt_ref = "https://four.pichive.online/"
+        elif "fastplay.mom" in url:
+            alt_ref = "https://fastplay.mom/"
         else:
             alt_ref = "https://videopark.top/" if "erikkalinina1994.workers.dev" in url else url
         return manifestten_segment(s, urljoin(url, satirlar[0]), alt_ref, derinlik + 1)
@@ -533,7 +544,66 @@ def _ozel_zincirler(html, taban, s):
                         out.append(_m)
     except Exception:
         pass
+
+    # --- 2026-12-17: SetFilmIzle -> admin-ajax get_video_url -> setplay.skin ---
+    #   setplay HTML: SPG.cerceve("b2","<b64>","<b64>") XOR -> fastplay URL
+    #   fastplay HTML: SPG_A{sp,spT} + STF_KOPRU.src -> master.txt
+    #   master/varyant TEK KULLANIMLIK x-sp ister: (spT+sn).<rand36>.<fnv1a(sp|n|r)>
+    try:
+        import base64 as _b64, hashlib as _hs
+        _nonce = re.search(r'nonces:\s*\{\s*video:\s*"([^"]+)"', html)
+        _pid = re.search(r'id="stfPlayer"[^>]*data-post-id="(\d+)"', html) or re.search(r'data-post-id="(\d+)"', html)
+        if _nonce and _pid and "setfilmizle" in (taban or ""):
+            _r = s.post(taban.split("/film/")[0] + "/wp-admin/admin-ajax.php",
+                        data={"action": "get_video_url", "nonce": _nonce.group(1),
+                              "post_id": _pid.group(1), "player_name": "SetPlay", "part_key": ""},
+                        headers={"Referer": taban, "X-Requested-With": "XMLHttpRequest"}, timeout=25)
+            _setplay = (_r.json().get("data", {}).get("stream", {}) or {}).get("url")
+            if _setplay:
+                _r2 = s.get(_setplay, headers={"Referer": taban}, timeout=25)
+                _mx = re.search(r'SPG\.cerceve\("b2"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\)', _r2.text)
+                if _mx:
+                    _a = _b64.b64decode(_mx.group(1).replace("\\/", "/"))
+                    _b = _b64.b64decode(_mx.group(2).replace("\\/", "/"))
+                    _fast = "".join(chr(_a[i] ^ _b[i % len(_b)]) for i in range(len(_a))).split("|")[0]
+                    _r3 = s.get(_fast, headers={"Referer": "https://setplay.skin/"}, timeout=25)
+                    _sp = re.search(r'"sp"\s*:\s*"([^"]*)"', _r3.text)
+                    _spT = re.search(r'"spT"\s*:\s*(\d+)', _r3.text)
+                    _ms = re.search(r'STF_KOPRU\s*=\s*\{\s*src:\s*"([^"]+)"', _r3.text)
+                    if _sp and _spT and _ms:
+                        _spc, _spTc = _sp.group(1), int(_spT.group(1))
+                        _fastplay_sp["url"] = (_spc, _spTc)
+                        _mstr = _ms.group(1)
+                        _mstr = _mstr if _mstr.startswith("http") else "https://fastplay.mom" + _mstr
+                        _r4 = s.get(_mstr, headers={"Referer": "https://fastplay.mom/",
+                                                    "Accept": "*/*",
+                                                    "x-sp": _xsp_uret(_spc, _spTc)}, timeout=25)
+                        if _r4.status_code == 200 and "#EXTM3U" in _r4.text:
+                            _sat = [l.strip() for l in _r4.text.splitlines() if l.strip() and not l.startswith("#")]
+                            if _sat:
+                                out.append(_sat[0])
+    except Exception:
+        pass
     return out
+
+
+_fastplay_sp = {}
+
+
+def _xsp_uret(sp, spT):
+    # * 2026-12-17: n = spT + (sayfa acilisindan beri gecen saniye) == SIMDIKI unix sn.
+    #   spT sabit kullanilinca sayfa acilisindan birkac sn sonra master 404 oluyor.
+    import random as _rnd, time as _tm
+    n = int(_tm.time())
+    x = int(2176782336 * _rnd.random())
+    d = "0123456789abcdefghijklmnopqrstuvwxyz"; o = ""
+    while x:
+        o = d[x % 36] + o; x //= 36
+    r = o or "0"
+    h = 2166136261
+    for ch in ("%s|%d|%s" % (sp, n, r)):
+        h = ((h ^ ord(ch)) * 16777619) & 0xFFFFFFFF
+    return "%d.%s.%x" % (n, r, h)
 
 
 def _adaylar(html, taban, s=None):

@@ -3,9 +3,11 @@
 package com.keyiflerolsun
 
 import android.util.Log
+import android.util.Base64
 import org.jsoup.nodes.Element
 import com.lagradost.cloudstream3.*
 import com.lagradost.cloudstream3.utils.*
+import com.lagradost.cloudstream3.newAudioFile
 import com.lagradost.cloudstream3.LoadResponse.Companion.addActors
 import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import org.json.JSONObject
@@ -246,7 +248,7 @@ class SetFilmIzle : MainAPI() {
             ?: document.selectFirst("[data-post-id]")?.attr("data-post-id")
                 ?.takeIf { it.isNotBlank() && !it.contains("event") }
 
-        val stfNonce = Regex("""nonces:\s*\{video:\s*"([^"]+)"""")
+        val stfNonce = Regex("""nonces:\s*\{\s*video:\s*"([^"]+)"""")
             .find(html)?.groupValues?.get(1)
             ?: document.selectFirst("div#playex")?.attr("data-nonce")
 
@@ -306,9 +308,154 @@ class SetFilmIzle : MainAPI() {
                 if (!partKey.isNullOrEmpty()) "$sourceIframe?partKey=$partKey" else sourceIframe
             }
 
-            loadExtractor(finalUrl, "$mainUrl/", subtitleCallback, callback)
+            // * 2026-12-17: setplay.skin -> fastplay.mom zinciri KANITLANDI:
+            // *   setplay HTML: SPG.cerceve("b2","<b64>","<b64>") XOR -> fastplay URL
+            // *   fastplay HTML: SPG_A{sp,spT} + STF_KOPRU.src = /manifests/<id>/master.txt?verify=..
+            // *   master/varyant istekleri x-sp header'i ister:
+            // *     (spT+gecenSn).<rand36>.<fnv1a(sp+"|"+n+"|"+rand)>
+            // *   (x-sp yoksa master/varyant 404 donuyor.)
+            // *   segment: srv.*.cfd/.../seg_000.png -> 0x47 MPEG-TS (327680 B kanit).
+            // * Eski loadExtractor yolu SILINMEDI; yeni yol basarisiz olursa eskiye duser.
+            val yeniBasarili = setplayFastplayCoz(
+                setplayUrl = finalUrl,
+                referer    = data,
+                subtitles  = subtitleCallback,
+                callback   = callback
+            )
+            if (!yeniBasarili) {
+                loadExtractor(finalUrl, "$mainUrl/", subtitleCallback, callback)
+            }
         }
 
         return true
+    }
+
+    // ---------------------------------------------------------------------------
+    // 2026-12-17: SETPLAY -> FASTPLAY ZINCIRI
+    // ---------------------------------------------------------------------------
+    private fun b64(urlSafe: String): ByteArray {
+        val temiz = urlSafe.replace("\\/", "/")
+            .replace('-', '+').replace('_', '/')
+        val pad = (4 - temiz.length % 4) % 4
+        return Base64.decode(temiz + "=".repeat(pad), Base64.DEFAULT)
+    }
+
+    /** SPG.cerceve("b2","<b64>","<b64>") -> XOR -> ilk parca (fastplay URL). */
+    private fun setplayXor(html: String): String? {
+        val m = Regex("""SPG\.cerceve\("b2"\s*,\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\)""").find(html)
+            ?: return null
+        return try {
+            val a = b64(m.groupValues[1])
+            val b = b64(m.groupValues[2])
+            if (b.isEmpty()) return null
+            val sb = StringBuilder()
+            for (i in a.indices) sb.append(((a[i].toInt() and 0xFF) xor (b[i % b.size].toInt() and 0xFF)).toChar())
+            sb.toString().split("|").firstOrNull()
+        } catch (_: Exception) { null }
+    }
+
+    private fun fnv1aHex(s: String): String {
+        var h = 2166136261L
+        for (ch in s) {
+            h = h xor ch.code.toLong()
+            h = (h * 16777619L) and 0xFFFFFFFFL
+        }
+        return java.lang.Long.toHexString(h)
+    }
+
+    private fun rand36(): String {
+        val x = (2176782336L * Math.random()).toLong()
+        if (x == 0L) return "0"
+        val d = "0123456789abcdefghijklmnopqrstuvwxyz"
+        val sb = StringBuilder()
+        var v = x
+        while (v > 0) { sb.append(d[(v % 36).toInt()]); v /= 36 }
+        return sb.reverse().toString()
+    }
+
+    private fun xSp(sp: String, spT: Long): String {
+        // * 2026-12-17: n = spT + (sayfa acilisindan beri gecen sn) == simdiki unix sn.
+        val n = System.currentTimeMillis() / 1000L
+        val r = rand36()
+        return "$n.$r.${fnv1aHex("$sp|$n|$r")}"
+    }
+
+    private suspend fun setplayFastplayCoz(
+        setplayUrl: String,
+        referer: String,
+        subtitles: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        return try {
+            val istemci = OkHttpClient()
+            fun get(url: String, ref: String, xsp: String? = null): Pair<Int, String> {
+                val b = Request.Builder().url(url).get().apply {
+                    addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36")
+                    addHeader("Accept-Language", "tr-TR")
+                    addHeader("Accept", "*/*")
+                    addHeader("Referer", ref)
+                    if (xsp != null) addHeader("x-sp", xsp)
+                }.build()
+                istemci.newCall(b).execute().use { return it.code to it.body?.string().orEmpty() }
+            }
+
+            val (setplayKod, setplayHtml) = get(setplayUrl, referer)
+            if (setplayKod >= 400) return false
+            val fastUrl = setplayXor(setplayHtml) ?: return false
+            val (fastKod, fastHtml) = get(fastUrl, "https://setplay.skin/")
+            if (fastKod >= 400) return false
+
+            val sp = Regex(""""sp"\s*:\s*"([^"]*)"""").find(fastHtml)?.groupValues?.get(1) ?: ""
+            val spT = Regex(""""spT"\s*:\s*(\d+)""").find(fastHtml)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val masterSrc = Regex("""STF_KOPRU\s*=\s*\{\s*src:\s*"([^"]+)"""").find(fastHtml)?.groupValues?.get(1)
+                ?: return false
+            val master = if (masterSrc.startsWith("http")) masterSrc else "https://fastplay.mom${masterSrc}"
+            val (masterKod, masterText) = get(master, "https://fastplay.mom/", xSp(sp, spT))
+            if (masterKod >= 400 || !masterText.contains("#EXTM3U")) return false
+
+            // * x-sp TEK KULLANIMLIK: master ve varyant ayni x-sp ile 404 veriyor.
+            // * Bu yuzden MASTER'i burada cozup VARYANT URL'sini linke veriyoruz:
+            // *   oyuncu varyanti BIR kez ceker (headers'ta taze x-sp) -> segment listesi
+            // *   srv.*.cfd/.../seg_NNN.png (yalnizca Referer ister, x-sp YOK).
+            val satirlar = masterText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val videoVariant = satirlar.firstOrNull { !it.startsWith("#") } ?: return false
+            val audioUri = Regex("""#EXT-X-MEDIA:TYPE=AUDIO[^\n]*?LANGUAGE="tur"[^\n]*?URI="([^"]+)"""").find(masterText)?.groupValues?.get(1)
+                ?: Regex("""#EXT-X-MEDIA:TYPE=AUDIO[^\n]*?URI="([^"]+)"""").find(masterText)?.groupValues?.get(1)
+            val audioHeaders = mapOf(
+                "Referer" to "https://fastplay.mom/",
+                "Accept" to "*/*",
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+            )
+            val audioTracks = if (audioUri != null) {
+                listOf(newAudioFile(audioUri) {
+                    headers = audioHeaders + mapOf("x-sp" to xSp(sp, spT))
+                })
+            } else emptyList()
+
+            val videoHeaders = mapOf(
+                "Referer" to "https://fastplay.mom/",
+                "Accept" to "*/*",
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+                "x-sp" to xSp(sp, spT)
+            )
+            callback.invoke(
+                newExtractorLink(
+                    source = this.name,
+                    name   = "${this.name} (fastplay)",
+                    url    = videoVariant,
+                    type   = ExtractorLinkType.M3U8
+                ) {
+                    this.referer = "https://fastplay.mom/"
+                    this.headers = videoHeaders
+                    this.audioTracks = audioTracks
+                    quality = Qualities.Unknown.value
+                }
+            )
+            Log.d("STF", "fastplay varyant » ${videoVariant.take(140)} | audio: ${audioUri?.take(60)}")
+            true
+        } catch (e: Exception) {
+            Log.e("STF", "setplay/fastplay hata: ${e.message}")
+            false
+        }
     }
 }
