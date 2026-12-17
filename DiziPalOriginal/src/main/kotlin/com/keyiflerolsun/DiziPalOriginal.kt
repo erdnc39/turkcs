@@ -1,0 +1,1082 @@
+// ! Bu araç @keyiflerolsun tarafından | @KekikAkademi için yazılmıştır.
+
+package com.keyiflerolsun
+
+import android.util.Log
+import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.HomePageResponse
+import com.lagradost.cloudstream3.LoadResponse
+import com.lagradost.cloudstream3.MainAPI
+import com.lagradost.cloudstream3.MainPageRequest
+import com.lagradost.cloudstream3.SearchResponse
+import com.lagradost.cloudstream3.Score
+import com.lagradost.cloudstream3.SubtitleFile
+import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.app
+import com.lagradost.cloudstream3.fixUrl
+import com.lagradost.cloudstream3.fixUrlNull
+import com.lagradost.cloudstream3.mainPageOf
+import com.lagradost.cloudstream3.network.CloudflareKiller
+import com.lagradost.cloudstream3.newEpisode
+import com.lagradost.cloudstream3.newHomePageResponse
+import com.lagradost.cloudstream3.newMovieLoadResponse
+import com.lagradost.cloudstream3.newMovieSearchResponse
+import com.lagradost.cloudstream3.newSubtitleFile
+import com.lagradost.cloudstream3.newTvSeriesLoadResponse
+import com.lagradost.cloudstream3.newTvSeriesSearchResponse
+import com.lagradost.cloudstream3.utils.ExtractorLink
+import com.lagradost.cloudstream3.utils.ExtractorLinkType
+import com.lagradost.cloudstream3.utils.Qualities
+import com.lagradost.cloudstream3.utils.newExtractorLink
+import okhttp3.Interceptor
+import okhttp3.Response
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+
+class DiziPalOriginal : MainAPI() {
+    // * 2026-10-17: site TAMAMEN yeni tasarima gecti (m3/Modern UI).
+    // * Eski /yeni-eklenen-dizi-bolumler, /hd-film-izle, /kanal/* yollari 404.
+    // * Yeni yollar: /yeni-eklenen-bolumler (a.ep-row), /diziler /filmler /anime (poster karti).
+    // * data-rm-k sifreli video yapisi AYNI kaldi -> loadLinks degismedi.
+    // * 2026-10-20: 1820 oldu -> 1821 (4 yol 200, baslik "Dizipal Orijinal | yabanci dizi ve film izle",
+    // *             /yeni-eklenen-bolumler a.ep-row 104 + /diziler poster 130 secici dogrulandi)
+    // * 2026-10-21: 1821 OLDU (TLS ConnectionReset). 1822: 4 yol 200,
+    // *             /yeni-eklenen-bolumler a.ep-row 104 dogrulandi, baslik Turkce.
+    // * 2026-10-30: 1822 -> 1823 (SAGLIK.py 302 yakaladi). TASARIM DEGISTI: eski a.ep-row /
+    // *             .poster / a.ep-row siniflari KALDIRILDI. Yeni yapi:
+    // *             arsiv kartlari a.tc (aria-label "Baslik, 2026, Tur, IMDb 7.7"),
+    // *             bolum kartlari a.ecl / a.mwr (aria-label "Baslik, 4. Sezon 1. Bolum").
+    // *             Olculen: /diziler a.tc 54, /filmler 16, /anime 60, /yeni-eklenen-bolumler a.ecl+mwr.
+    // * 2026-11-03: 1823 -> 1824 (SAGLIK.py 302 yakaladi). 1824: 4 yol HTTP 200, baslik Turkce,
+    // *             /diziler a.tc 54, /filmler 16, /anime 30, /yeni-eklenen-bolumler a.ecl 27 + a.mwr 5,
+    // *             detay 118 KB + 4 JSON-LD TVSeason blogu (yapi AYNI).
+    // *             ARAMA BULUNDU: /?s= arama yapmiyor (404 + popular listesi). Dogru uc:
+    // *             /arama-yap?s=<kelime> -> "ceki" 2, "over" 4, "iron" 9 dogru a.tc karti.
+    // * 2026-11-08: 1824 olu (WinError 10054). 1825: baslik "Dizipal Orijinal | yabanci dizi ve film izle",
+    // *             5 yol HTTP 200, /yeni-eklenen-bolumler a.ecl 27 + a.mwr 5, /diziler a.tc 54,
+    // *             /filmler 16, /anime 30, /arama-yap?s=over a.tc 7. Tasarim AYNI.
+    // * 2026-11-13: 1825 artik 302 ile 1826'ya gidiyor (SAGLIK.py yakaladi). 1826 dogrudan da
+    // *             HTTP 200, baslik "Dizipal Orijinal | yabanci dizi ve film izle",
+    // *             /yeni-eklenen-bolumler a.ecl 27 + a.mwr 5, /diziler a.tc 54, /filmler a.tc 16,
+    // *             /anime a.tc 30, /arama-yap?s=over a.tc 7. Yapi AYNI, sadece adres degisti.
+    // * 2026-11-21 ADRES DEGISIKLIGI 1826 -> 1827: dizipal1826.com artik HTTP **301** ile
+    // *             dizipal1827.com'a gidiyor (hem Chrome hem Googlebot UA olculdu).
+    // *             1827 canli: baslik "Dizipal Orijinal | yabanci dizi ve film izle",
+    // *             / 200/174707B, /diziler 200/211890B, /filmler 200/165801B.
+    // *             (/bolumler bu sitede 404 — o yol yalnizca DiziPal'de var, burada kullanilmaz.)
+    // *             TASARIM AYNI: Next.js RSC + "enc":{ciphertext,iv,salt} + "k".
+    // *             decryptEnc mantigi 1827'de AYNEN calisiyor; olculdu ->
+    // *             '//sn.dplayer82.site/iframe.php?v=0aacda6a1daf23622e29c0d47c5a67a9'
+    // * ! OYNATMA HALA DOGRULANAMAZ: dplayer82.site (sn./four.) HTTP 403
+    // *             "Attention Required! | Cloudflare" — cozulemez IP bani, JS challenge DEGIL.
+    // *             Yani adres duzeltmesi gerekli ama tek basina yeterli degil; ban kalkinca acilir.
+    // * 2026-11-25 ADRES DEGISIKLIGI 1827 -> 1828: dizipal1827.com artik OLU (TLS el sikismasinda
+    // *             RST, WinError 10054). Yerine dizipal1828.com canli:
+    // *             baslik "Dizipal | Güncel Giriş Adresi – Dizipal Orijinal", / 200/175840B.
+    // *             TASARIM AYNI (Next.js RSC). Seciciler birebir olculdu:
+    // *             /diziler a.tc 54, /filmler a.tc 16, /anime a.tc 30,
+    // *             /yeni-eklenen-bolumler a.ecl 27, /arama-yap?s=over a.tc 7.
+    // *             (/bolumler bu sitede 404 — o yol yalnizca DiziPal'de var, burada kullanilmaz.)
+    // *             enc cozumu 1828'de CALISIYOR (decryptEnc degismedi):
+    // *             PBKDF2WithHmacSHA512(pass,salt,999,256)+AES-256-CBC ->
+    // *             //four.dplayer82.site/iframe.php?v=256d77e606a0301964be7b8360dea428
+    // * ! AMA OYNATMA KANITI URETILEMEDI (2026-11-25): dplayer82.site IP bani SURUYOR.
+    // *             four./sn./kok hepsi HTTP 403 "Attention Required / you have been blocked",
+    // *             cf-ray var. 5 varyant denendi (Referer yok/self/dizipal1828, Chrome tam
+    // *             header seti, Googlebot) HEPSI 403. TLS 1.3 el sikismasi sorunsuz
+    // *             (Cloudflare'a SNI ile baglaniliyor) -> SNI/ag engeli DEGIL, hesap seviyesi IP bani.
+    // *             Bu yuzden segment bayti GORULEMEDI; eklenti "calisiyor" SAYILMAZ.
+    // *             Ban kalkinca bu adresle acilmasi beklenir ama DOGRULANMADI.
+    // ! NOT: enc cozumunde TUZAK — sayfada IKI "k" alani var: 36 karakterlik sayfa yolu
+    // !      ("dizi/<slug>/1-sezon/1-bolum") ve 200 karakterlik GERCEK parola. Regex'in
+    // !      {40,} siniri tam da 36'lik olani elemek icin. Parola regex'ini gevsetme.
+    // * 2026-11-27 ADRES 1828 -> 1829: kullanicinin Chrome'undan alinan canli HTML'de
+    // *             canonical / og:url / JSON-LD hepsi dizipal1829.com; sayfadaki duyuru
+    // *             "Sonraki adresimiz dizipal1830.com olacaktır" diyor.
+    // *             (1828 hala 200 donebilir ama resmi adres 1829.)
+    // * 2026-11-27 OYNATMA ZINCIRI YENIDEN OLCULDU (Chrome net-export, 194 segment):
+    // *             iframe.php?v=<tok> 200 -> nm.php?v=<tok> 200 master ->
+    // *             nl.php?v=<tok> x3 200 varyant -> nsub.php altyazi ->
+    // *             lkm-<r>.<r>.com/f/.../CDawb750.jpg?v=1 segment (MPEG-TS).
+    // *             Token'lar adres cubugunda 404 veriyor, YALNIZCA Referer=iframeUrl
+    // *             ile calisiyor. openPlayer/source2.php yolu ARTIK YOK.
+    // ! DOGRULANAMADI: bu makinenin IP'si dplayer82.site'de Cloudflare WAF ile KALICI
+    // !     403 "you have been blocked" aliyor (UA/Referer/Sec-Fetch varyantlari cozmuyor,
+    // !     cf-ray IST). Bu yuzden segment bayti BURADAN gorulemedi; kod net-export
+    // !     yapisina gore yazildi, cihazda dogrulanmasi gerekiyor.
+    // * 2026-12-14 ADRES DEGISIKLIGI (olculdu): 1832 artik 301 zinciriyle tasiyor.
+    // *   KANIT (ham socket + SNI, 2026-12-14):
+    // *     dizipal1832.com -> 301 -> dizipal1833.com -> 301 -> dizipal1834.com
+    // *   Zincirin SONU 1834 ve orada Cloudflare "Just a moment..." 403 geliyor
+    // *   (cf-mitigated: challenge, cf_chl_opt / _cf_chl var = COZULEBILIR JS challenge,
+    // *   "you have been blocked" DEGIL). Eklentideki CloudflareKiller bunu cozer.
+    // *   ESKI DAVRANIS: mainUrl 1832'de kaliyordu; her istek once 2 hop 301 atiyor ve
+    // *   getHeaders(mainUrl) ESKI host'u Referer/Origin olarak gonderiyordu. Challenge
+    // *   cozuldukten sonra da yanlis Referer kaldigi icin dogrulama dusuyordu.
+    // * 1831/1830/1829 bu makineden TLS RST (SNI DPI), 1832/1833 sadece yonlendirme.
+    override var mainUrl              = "https://dizipal1834.com"
+    // * Yedek: eski adres. Adres geri donerse tek satir degisiklikle geri alinir.
+    private val yedekAdres            = "https://dizipal1832.com"
+    override var name                 = "DiziPalOriginal"
+    override val hasMainPage          = true
+    override var lang                 = "tr"
+    override val hasQuickSearch       = true
+    override val supportedTypes       = setOf(TvType.TvSeries, TvType.Movie)
+
+    // ! CloudFlare bypass
+// ! CloudFlare bypass
+    override var sequentialMainPage = true        // * https://recloudstream.github.io/dokka/-cloudstream/com.lagradost.cloudstream3/-main-a-p-i/index.html#-2049735995%2FProperties%2F101969414
+    override var sequentialMainPageDelay       = 150L  // ? 0.15 saniye
+    override var sequentialMainPageScrollDelay = 150L  // ? 0.15 saniye
+
+    // ! CloudFlare v2
+    private val cloudflareKiller by lazy { CloudflareKiller() }
+    private val interceptor      by lazy { CloudflareInterceptor(cloudflareKiller) }
+
+    class CloudflareInterceptor(private val cloudflareKiller: CloudflareKiller): Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request  = chain.request()
+            val response = chain.proceed(request)
+
+            // * 2026-11-27 KRITIK DUZELTME (cihazda 120 sn timeout'un kok nedeni):
+            // * ESKI KOD: peekBody ile bakip response'u KAPATMADAN cloudflareKiller.intercept(chain)
+            // *   cagiriyordu. Ayni chain uzerinde ikinci proceed() yapilinca baglanti tuketilmis
+            // *   oluyor ve istek kilitleniyordu -> ana sayfa 120 sn'de gelmiyordu.
+            // * YENI: yalnizca GERCEKTEN challenge varsa body okunur, response kapatilir,
+            // *   sonra killer cagrilir. Challenge yoksa hicbir ek is yapilmaz.
+            var challengeVar = false
+            try {
+                val metin = response.peekBody(512 * 1024).string()
+                val low = metin.lowercase()
+                challengeVar = low.contains("just a moment") ||
+                    low.contains("bir dakika") ||
+                    low.contains("cf_chl") ||
+                    low.contains("challenge-platform") ||
+                    low.contains("checking your browser")
+            } catch (e: Exception) {
+                Log.w("DiziPalOriginal", "--> peekBody hatasi: ${e.message}")
+            }
+
+            if (!challengeVar) return response
+
+            Log.w("DiziPalOriginal", "--> Cloudflare challenge algilandi, cozuluyor")
+            try { response.close() } catch (_: Exception) {}
+            return cloudflareKiller.intercept(chain)
+        }
+    }
+
+    override val mainPage = mainPageOf(
+        // * Yeni tasarim: bolum listesi tek sayfada (a.ep-row kartlari)
+        "${mainUrl}/yeni-eklenen-bolumler"         to "Son Bölümler",
+        "${mainUrl}/diziler"                       to "Tüm Diziler",
+        "${mainUrl}/filmler"                       to "Tüm Filmler",
+        "${mainUrl}/anime"                         to "Anime",
+    )
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // * Yeni tasarim: sayfalama ?sayfa=N ile
+        val url = if (page > 1) {
+            if (request.data.contains("?")) "${request.data}&sayfa=$page" else "${request.data}?sayfa=$page"
+        } else {
+            request.data
+        }
+
+        // * 2026-11-27: timeout 15s -> 45s. dizipal1829.com Cloudflare "Just a moment"
+        // * challenge'i veriyor; WebView tabanli cozum 15 sn'ye sigmiyordu ve ana sayfa
+        // * hic acilmiyordu (kullanici: "timeout 120000ms anasayfa gelmedi").
+        // * Ayrica hata FIRLATMIYORUZ: bir kategori patlarsa bos liste donuyoruz ki
+        // * diger kategoriler ve eklentinin geri kalani kullanilabilsin.
+        val document = try {
+            app.get(
+                url, timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
+            ).document
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> Anasayfa alinamadi ($url): ${e.message}")
+            return newHomePageResponse(request.name, emptyList(), hasNext = false)
+        }
+
+        val home = mutableListOf<SearchResponse>()
+
+        if (request.data.contains("/yeni-eklenen-bolumler")) {
+            // * 2026-10-30: yeni tasarim bolum kartlari a.ecl / a.mwr (aria-label tabanli)
+            // * 2026-11-08: bu kartlarda kapak YOK. Arsiv sayfasindan (/diziler) slug->kapak
+            // * haritasi cikarip bolum kartlarina uyguluyoruz. Ek istek 1 adet, tek seferlik.
+            val kapakHaritasi = try {
+                val arsiv = app.get(
+                    "$mainUrl/diziler",
+                    timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
+                ).document
+                arsiv.select("a.tc").mapNotNull { a ->
+                    val h = a.attr("href").trim().trim('/')
+                    val slug = h.substringAfterLast("/").removeSuffix("-dizi-izle").removeSuffix("-film-izle")
+                    val i = a.selectFirst("img")
+                    val p = fixUrlNull(
+                        i?.attr("data-src")?.takeIf { it.isNotBlank() }
+                            ?: i?.attr("src")?.takeIf { !it.startsWith("data:") }
+                    )
+                    if (slug.isNotBlank() && p != null) slug to p else null
+                }.toMap()
+            } catch (e: Exception) {
+                Log.w("DiziPalOriginal", "kapak haritasi alinamadi: ${e.message}")
+                emptyMap()
+            }
+            Log.d("DiziPalOriginal", "kapak haritasi: ${kapakHaritasi.size} kayit")
+
+            home.addAll(document.select("a.ecl, a.mwr").mapNotNull { it.epRowKarti(kapakHaritasi) })
+        } else {
+            // * 2026-10-30: arsiv sayfalari (/diziler /filmler /anime) -> a.tc kartlari
+            home.addAll(document.select("a.tc").mapNotNull { it.posterKarti() })
+            if (home.isEmpty()) {
+                home.addAll(document.select("a[href*=/dizi/], a[href*=/film/]")
+                    .mapNotNull { it.posterKarti() })
+            }
+        }
+
+        return newHomePageResponse(request.name, home, hasNext = home.isNotEmpty())
+    }
+
+    // * 2026-11-04: /dizi/<slug> -> 404. Seri sayfasi /dizi/<slug>-dizi-izle.
+    // * Slug'lar 2026-10-30'dan beri zaten "-dizi-izle" ile bitiyor (orn. visionquest-dizi-izle).
+    // * Eski bolum linklerinden turetilen ciplak slug'lari da bu fonksiyon tamamlar.
+    private fun seriIzi(slug: String): String {
+        val s = slug.trim().trim('/')
+        return when {
+            s.endsWith("-dizi-izle") || s.endsWith("-film-izle") -> s
+            else -> "$s-dizi-izle"
+        }
+    }
+
+    // * 2026-10-30 yeni tasarim bolum karti:
+    // * <a href="/dizi/slug/4-sezon/8-bolum" class="ecl|mwr" aria-label="BASLIK, 4. Sezon 8. Bölüm ...">
+    private fun Element.epRowKarti(kapakHaritasi: Map<String, String> = emptyMap()): SearchResponse? {
+        val href = fixUrlNull(this.attr("href")) ?: return null
+        if (!href.contains("/dizi/")) return null
+
+        val img = this.selectFirst("img")
+        val aria = this.attr("aria-label").trim()
+        val baslik = aria.substringBefore(", ").trim()
+            .ifBlank { this.attr("title").removeSuffix(" izle").trim() }
+            .ifBlank { img?.attr("alt")?.trim() ?: "" }
+            .ifBlank { return null }
+
+        // * 2026-11-08 KAPAK DUZELTMESI (kullanici: "son bolumlerde kapak resimleri yok"):
+        // * /yeni-eklenen-bolumler sayfasinda 32 kartin sadece 5'inde <img> var ve o 5'i
+        // * da ayni "brand" bandi (images.cdnhipter.xyz/images/tv/brand/...) -> dizi kapagi DEGIL.
+        // * Gercek kapak SADECE arsiv kartlarinda (a.tc, /diziler sayfasi: 54/54 dolu).
+        // * O yuzden bolum kartinda img yoksa asagida a.tc haritasindan kapak tamamlanir.
+        val hamPoster = fixUrlNull(
+            img?.attr("data-src")?.takeIf { it.isNotBlank() }
+                ?: img?.attr("src")?.takeIf { !it.startsWith("data:") }
+        )
+        // * "brand" bantlari dizi kapagi degil -> yok say
+        val poster = hamPoster?.takeIf { !it.contains("/images/tv/brand/") }
+
+        // * Bolum linkinden seri kok adresi: /dizi/slug/sezon/bolum -> /dizi/slug
+        // * 2026-11-04 KRITIK: /dizi/<slug> 404 VERIYOR (Next.js). Gecerli seri sayfasi
+        // * /dizi/<slug>-dizi-izle; JSON-LD (TVSeries + containsSeason[].episode[]) SADECE
+        // * orada var. Bolum sayfasinda yalnizca TVEpisode blogu + 6 link bulunuyor, bu
+        // * yuzden "JSON-LD: 0 sezon, 0 bolum" -> "Konu Bulunamadı / Çok yakında".
+        val seriSlug = href.split("/dizi/").lastOrNull()?.split("/")?.take(1)?.firstOrNull()
+        val seriUrl = seriSlug?.let { "${mainUrl}/dizi/${seriIzi(it)}" } ?: href
+
+        // * 2026-11-08: bolum kartinda kapak yok -> arsiv (a.tc) haritasindan tamamla
+        val nihaiPoster = poster ?: seriSlug?.let { kapakHaritasi[it] }
+
+        // * Sezon/Bolum bilgisi aria-label veya basliktaki "3. Sezon 4. Bölüm" kismindan
+        val kaynak = if (aria.isNotBlank()) aria else baslik
+        val sezon = Regex("""(\d+)\.\s*Sezon""").find(kaynak)?.groupValues?.get(1)
+        val bolum = Regex("""(\d+)\.\s*Bölüm""").find(kaynak)?.groupValues?.get(1)
+            ?: Regex("""(\d+)-bolum""").find(href)?.groupValues?.get(1)
+        val etiket = if (sezon != null && bolum != null) " (${sezon}x${bolum})" else ""
+
+        return newTvSeriesSearchResponse(baslik + etiket, seriUrl, TvType.TvSeries) {
+            this.posterUrl = nihaiPoster
+        }
+    }
+
+    // * 2026-10-30 yeni tasarim arsiv karti:
+    // * <a class="tc" href="/dizi/slug" aria-label="BASLIK, 2026, Dram, IMDb 7.7">
+    private fun Element.posterKarti(): SearchResponse? {
+        val a = if (this.tagName() == "a") this else this.selectFirst("a") ?: this.closest("a")
+        val href = fixUrlNull(a?.attr("href")) ?: return null
+        if (!href.contains("/dizi/") && !href.contains("/film/")) return null
+
+        val img = this.selectFirst("img") ?: a?.selectFirst("img")
+        // * Baslik: aria-label ilk virgul oncesi; yoksa img alt / title / slug
+        val aria = (a?.attr("aria-label") ?: this.attr("aria-label")).trim()
+        val baslik = aria.substringBefore(", ").trim().ifBlank { null }
+            ?: img?.attr("alt")?.trim()?.ifBlank { null }
+            ?: a?.attr("title")?.removeSuffix(" izle")?.trim()?.ifBlank { null }
+            ?: href.trimEnd('/').split("/").lastOrNull()?.let {
+                it.removeSuffix("-dizi-izle").removeSuffix("-film-izle")
+                    .split("-").joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } }
+            }?.ifBlank { null }
+            ?: return null
+
+        val poster = fixUrlNull(
+            img?.attr("data-src")?.takeIf { it.isNotBlank() }
+                ?: img?.attr("src")?.takeIf { !it.startsWith("data:") }
+        )
+        val tip = if (href.contains("/film/")) TvType.Movie else TvType.TvSeries
+
+        return if (tip == TvType.Movie) {
+            newMovieSearchResponse(baslik, href, TvType.Movie) { this.posterUrl = poster }
+        } else {
+            newTvSeriesSearchResponse(baslik, href, TvType.TvSeries) { this.posterUrl = poster }
+        }
+    }
+
+    override suspend fun search(query: String): List<SearchResponse> {
+        // * 2026-11-03: /?s= ARAMA YAPMIYOR (Next.js 404 + "popular" listesi donuyor).
+        // * Dogru uc: /arama-yap?s=<kelime>
+        // * 2026-11-27: arama da challenge'a takilabilir -> 45s + hata yerine bos liste.
+        val document = try {
+            app.get(
+                "${mainUrl}/arama-yap?s=${query}",
+                timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
+            ).document
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> Arama alinamadi ($query): ${e.message}")
+            return emptyList()
+        }
+
+        val sonuc = mutableListOf<SearchResponse>()
+        sonuc.addAll(document.select("a.tc").mapNotNull { it.posterKarti() })
+        if (sonuc.isEmpty()) {
+            sonuc.addAll(document.select("a.ecl, a.mwr").mapNotNull { it.epRowKarti() })
+        }
+        if (sonuc.isEmpty()) {
+            sonuc.addAll(document.select("a[href*=/dizi/], a[href*=/film/]")
+                .mapNotNull { it.posterKarti() })
+        }
+        // * Ayni dizi birden fazla bolumle gelebilir -> tekille
+        return sonuc.distinctBy { it.url }
+    }
+
+    override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
+
+    override suspend fun load(url: String): LoadResponse? {
+        // * 2026-11-04 KRITIK TASARIM DEGISIKLIGI (olculdu, t107 "Konu Bulunamadı"):
+        // *   /dizi/<slug>                  -> 404
+        // *   /dizi/<slug>/1-sezon/1-bolum -> 200 ama ICINDE YALNIZCA TVEpisode JSON-LD var
+        // *        (+ "Son Bolumler" listesinde 6 link). TVSeason/TVSeries YOK.
+        // *        -> "JSON-LD: 0 sezon, 0 bolum" -> RVM episodes bos -> "Çok yakında".
+        // *   /dizi/<slug>-dizi-izle        -> 200, TVSeries + containsSeason[].episode[] TAM liste.
+        // * Bolum URL'si geldiyse seri sayfasina gecip bolum listesini oradan aliyoruz; bolum
+        // * listesindeki data alanlari gercek /dizi/<slug>/<s>-sezon/<b>-bolum URL'leri kalir,
+        // * yani loadLinks tarafi degismiyor.
+        val bolumSayfasi = url.contains("/dizi/") && Regex("""/\d+-sezon/\d+-bolum""").containsMatchIn(url)
+        val seriSlug = url.split("/dizi/").lastOrNull()?.split("/")?.take(1)?.firstOrNull()
+        val seriUrl = seriSlug?.let { "${mainUrl}/dizi/${seriIzi(it)}" } ?: url
+
+        val document = app.get(
+            if (bolumSayfasi) seriUrl else url,
+            interceptor = interceptor, headers = getHeaders(mainUrl), timeout = 20000L
+        ).document
+
+        // * Yeni tasarimda baslik: <h1>4. Bölüm — 10 Bin Adım (10 Bin Adim) 3. Sezon 4. Bölüm İzle</h1>
+        val h1 = document.selectFirst("h1")?.text()?.trim() ?: ""
+        val poster = document.selectFirst("img[class*=poster]")?.attr("src")
+            ?: document.selectFirst("meta[property=og:image]")?.attr("content")?.trim()?.ifBlank { null }
+        val description = document.selectFirst("meta[name=description]")?.attr("content")?.trim()?.ifBlank { null }
+            ?: document.selectFirst("meta[property=og:description]")?.attr("content")?.trim()
+        val score = document.selectXpath("//*[contains(text(),'IMDB')]/following-sibling::*[1]")
+            .text().trim().ifBlank { null }?.let { Score.from10(it) }
+
+        if (url.contains("/dizi/")) {
+            // * Seri adini h1'den turet: "4. Bölüm — 10 Bin Adım (10 Bin Adim) 3. Sezon 4. Bölüm İzle"
+            val temiz = h1.substringAfter("— ").substringBefore(" (")
+                .ifBlank { h1.substringBefore(" izle") }
+                .ifBlank { "Bölüm" }
+                .trim()
+            val seriKok = seriUrl
+
+            // * 2026-11-01 KRITIK: sayfada yalnizca ~5 "son bolum" linki var; TUM sezon/bolum
+            // * listesi JSON-LD (schema.org TVSeason) icinde gomulu. Ornek: The Mentalist
+            // * -> 7 sezon, her biri numberOfEpisodes + episode[].url. Bu blok olmadan
+            // * kullanici sadece ilk 5 bolumu goruyordu (liste bos geliyordu).
+            val bolumler = mutableListOf<Episode>()
+
+            // 1) JSON-LD: TVSeason -> episode[]
+            // * Sayfada BIRDEN FAZLA ld+json blogu var; birlestirip parse etmek GECERSIZ JSON
+            // * olur. Her blok ayri ayri cozulur.
+            run {
+                val bloklar = document.select("script[type=application/ld+json]")
+                    .map { it.data().trim() }
+                    .filter { it.isNotBlank() }
+                var toplamSezon = 0
+                var eklenen = 0
+
+                fun sezonlariTopla(o: Any?, hedef: MutableList<JSONObject>) {
+                    when (o) {
+                        is JSONObject -> {
+                            when (o.optString("@type")) {
+                                "TVSeason" -> hedef.add(o)
+                                "TVSeries" -> {
+                                    // * 2026-11-01: containsSeason TEK nesne ya da DIZI olabilir.
+                                    // * Sadece optJSONArray kullanmak tek sezonlu dizilerde 0
+                                    // * sonuc veriyordu (nocturne, balaraw). Ikisini de destekle.
+                                    val cs = o.opt("containsSeason")
+                                    when (cs) {
+                                        is org.json.JSONArray -> for (i in 0 until cs.length()) {
+                                            cs.optJSONObject(i)?.let { hedef.add(it) }
+                                        }
+                                        is JSONObject -> hedef.add(cs)
+                                    }
+                                }
+                            }
+                            o.optJSONArray("@graph")?.let { arr ->
+                                for (i in 0 until arr.length()) sezonlariTopla(arr.opt(i), hedef)
+                            }
+                        }
+                        is org.json.JSONArray -> {
+                            for (i in 0 until o.length()) sezonlariTopla(o.opt(i), hedef)
+                        }
+                    }
+                }
+
+                for (blok in bloklar) {
+                    val sezonlar = mutableListOf<JSONObject>()
+                    try {
+                        val kok: Any = if (blok.startsWith("[")) org.json.JSONArray(blok) else JSONObject(blok)
+                        sezonlariTopla(kok, sezonlar)
+                    } catch (e: Exception) {
+                        Log.e("DiziPalOriginal", "JSON-LD blok cozulemedi: ${e.message}")
+                        continue
+                    }
+                    toplamSezon += sezonlar.size
+                    for (sz in sezonlar) {
+                        val szNo = sz.optInt("seasonNumber", 0).takeIf { it > 0 }
+                        val eps = sz.optJSONArray("episode") ?: continue
+                        for (i in 0 until eps.length()) {
+                            val ep = eps.optJSONObject(i) ?: continue
+                            val epUrl = fixUrlNull(ep.optString("url").trim()) ?: continue
+                            if (!epUrl.contains("-sezon")) continue
+                            val s = szNo
+                                ?: Regex("""/(\d+)-sezon/""").find(epUrl)?.groupValues?.get(1)?.toIntOrNull()
+                            val b = ep.optInt("episodeNumber", 0).takeIf { it > 0 }
+                                ?: Regex("""/(\d+)-bolum""").find(epUrl)?.groupValues?.get(1)?.toIntOrNull()
+                            if (s == null || b == null) continue
+                            val ad = ep.optString("name").trim().ifBlank { "$b. Bölüm" }
+                            bolumler.add(newEpisode(epUrl) {
+                                this.name    = ad
+                                this.season  = s
+                                this.episode = b
+                            })
+                            eklenen++
+                        }
+                    }
+                }
+                Log.d("DiziPalOriginal", "JSON-LD: $toplamSezon sezon, $eklenen bolum")
+            }
+
+            // 2) Yedek: sayfadaki bolum linkleri (JSON-LD yoksa)
+            if (bolumler.isEmpty()) {
+                bolumler.addAll(document.select("a[href*=/dizi/]").mapNotNull { el ->
+                    val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
+                    val sezon = Regex("""/(\d+)-sezon/""").find(href)?.groupValues?.get(1)?.toIntOrNull()
+                    val bolum = Regex("""/(\d+)-bolum/?""").find(href)?.groupValues?.get(1)?.toIntOrNull()
+                    if (sezon == null || bolum == null) return@mapNotNull null
+                    newEpisode(href) {
+                        val aria = el.attr("aria-label").trim()
+                        this.name    = aria.ifBlank { el.attr("title").removeSuffix(" izle").trim() }
+                            .ifBlank { "Bölüm $bolum" }
+                        this.season  = sezon
+                        this.episode = bolum
+                    }
+                })
+            }
+
+            val sirali = bolumler.distinctBy { it.data }
+                .sortedWith(compareBy({ it.season ?: 0 }, { it.episode ?: 0 }))
+
+            return newTvSeriesLoadResponse(temiz, seriKok, TvType.TvSeries, sirali) {
+                this.posterUrl = poster
+                this.plot      = description
+                this.score     = score
+            }
+        }
+
+        // * Film detay sayfasi
+        val filmBaslik = h1.substringBefore(" izle").ifBlank { document.title() }
+        return newMovieLoadResponse(filmBaslik, url, TvType.Movie, url) {
+            this.posterUrl = poster
+            this.plot      = description
+            this.score     = score
+        }
+    }
+
+    // 2. LOAD LINKS: 2026-11-03 TAMAMEN YENI AKIS (olculdu, tarayici + urllib dogrulandi)
+    //
+    //  ESKI (artik YOK): div[data-rm-k=true] -> AES/PBKDF2 -> iframe
+    //  YENI (Next.js RSC):
+    //    1) Bolum sayfasinda "enc":{ciphertext,iv,salt} + "k":"<passphrase>" alanlari var
+    //       (JSON icinde tek seviye kacisli: \"ciphertext\" -> once \\" -> " normalizasyonu)
+    //    2) PBKDF2WithHmacSHA512(passphrase, salt, 999 iter, 256 bit) -> AES-256-CBC(iv)
+    //       sifreli metin Base64. Sonuc iframe URL'i (//four.dplayer82.site/iframe.php?v=...)
+    //    3) o iframe -> window.NP_CONFIG.sources[0].master (nm.php?v=...)
+    //    4) master -> #EXT-X-STREAM-INF varyantlari (720p / 1080p) nl.php?v=...
+    //  olculen: master 2197 B, varyant manifest 33824 B, segmentler lkm-*.com/f/...
+    //
+    //  NOT: Playwright GEREKMEZ; saf HTTP ile calisir (Android CloudStream icinde de).
+    override suspend fun loadLinks(
+        data: String,
+        isCasting: Boolean,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        Log.d("DiziPalOriginal", "--> loadLinks: $data")
+
+        val sayfa = app.get(data, interceptor = interceptor, headers = getHeaders(mainUrl), timeout = 20000L).text
+        // * RSC payload'i JSON icinde kacisli; tek seviye normalizasyon yeterli
+        val norm = sayfa.replace("\\\"", "\"")
+
+        val ciphertext = Regex(""""ciphertext"\s*:\s*"([^"]+)"""").find(norm)?.groupValues?.get(1)
+        val ivHex      = Regex(""""iv"\s*:\s*"([0-9a-fA-F]{32})"""").find(norm)?.groupValues?.get(1)
+        val saltHex    = Regex(""""salt"\s*:\s*"([0-9a-fA-F]{64,})"""").find(norm)?.groupValues?.get(1)
+        val passphrase = Regex(""""k"\s*:\s*"([A-Za-z0-9+/=]{40,})"""").find(norm)?.groupValues?.get(1)
+
+        if (ciphertext == null || ivHex == null || saltHex == null || passphrase == null) {
+            Log.e("DiziPalOriginal", "--> enc/k alanlari bulunamadi (tasarim degismis olabilir)")
+
+            // * Yedek: eski sifreli div hala varsa onu dene
+            val eskiMetin = Jsoup.parse(sayfa).selectFirst("div[data-rm-k=true]")?.text() ?: ""
+            if (eskiMetin.isNotEmpty()) {
+                val eskiUrl = decryptEski(eskiMetin)
+                if (eskiUrl.isNotEmpty()) return oynat(eskiUrl, data, subtitleCallback, callback)
+            }
+            return false
+        }
+
+        val iframeUrl = try {
+            val salt = saltHex.decodeHex()
+            val iv = ivHex.decodeHex()
+            val sifre = android.util.Base64.decode(ciphertext, android.util.Base64.DEFAULT)
+
+            val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512")
+            val spec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 999, 256)
+            val secret = javax.crypto.spec.SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+
+            val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secret, javax.crypto.spec.IvParameterSpec(iv))
+
+            var url = String(cipher.doFinal(sifre), Charsets.UTF_8).replace("\\/", "/").trim()
+            url = when {
+                url.startsWith("//") -> "https:$url"
+                url.startsWith("://") -> "https$url"
+                !url.startsWith("http") -> "https://$url"
+                else -> url
+            }
+            Log.d("DiziPalOriginal", "--> sifre cozuldu: $url")
+            url
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> sifre cozme hatasi: ${e.message}")
+            ""
+        }
+
+        if (iframeUrl.isEmpty()) return false
+        return oynat(iframeUrl, data, subtitleCallback, callback)
+    }
+
+    // * dplayer iframe -> NP_CONFIG.sources[].master -> master m3u8 varyantlari
+    private suspend fun oynat(
+        iframeUrl: String,
+        referer: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        val iframeHtml = try {
+            app.get(iframeUrl, headers = getHeaders(referer), timeout = 20000L).text
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> iframe alinamadi: ${e.message}")
+            return false
+        }
+
+        // * 2026-11-03 OLCUM: dplayer82.site/multiplayer.php artik NP_CONFIG uretmiyor.
+        // * Yeni yuk (361 KB) dogrudan player scripti + "apiUrl" / "sources:[{file:...}]":
+        // *   apiUrl: https://dplayer82.site/source2.php?v=UzFsMDZ...
+        // *   sources:[{file:"https://dplayer82.site/master.m3u8?v=cHVQSnhE..."}]
+        // * Eski NP_CONFIG hala cikarsa onu kullaniyoruz (geriye donuk uyum).
+
+        val cfgMetni = Regex("""window\.NP_CONFIG\s*=\s*(\{.*?\})\s*;?\s*\n""", RegexOption.DOT_MATCHES_ALL)
+            .find(iframeHtml)?.groupValues?.get(1)
+            ?: Regex("""window\.NP_CONFIG\s*=\s*(\{.*?\})\s*</script>""", RegexOption.DOT_MATCHES_ALL)
+                .find(iframeHtml)?.groupValues?.get(1)
+
+        if (cfgMetni != null) {
+            val npSonuc = npConfigCoz(cfgMetni, iframeUrl, subtitleCallback, callback, iframeHtml)
+            if (npSonuc) return true
+            Log.w("DiziPalOriginal", "--> NP_CONFIG ise yaramadi, yeni akis denenecek")
+        } else {
+            Log.d("DiziPalOriginal", "--> NP_CONFIG yok (yeni player yuku, ${iframeHtml.length} bayt)")
+        }
+
+        // * YENI AKIS: player yukunden dogrudan kaynak adresi cikar
+        if (yeniAkisCoz(iframeHtml, iframeUrl, subtitleCallback, callback)) return true
+
+        // * Son sans: iframe'i extractora ver
+        Log.w("DiziPalOriginal", "--> kaynak cikarilamadi, extractora devrediliyor")
+        DizipalPlayer().getUrl(iframeUrl, referer, subtitleCallback, callback)
+        return true
+    }
+
+    // * ESKI akis: window.NP_CONFIG = {"sources":[{"master":"...","quality":"..."}]}
+    private suspend fun npConfigCoz(
+        cfgMetni: String,
+        iframeUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit,
+        iframeHtml: String? = null
+    ): Boolean {
+        var bulundu = false
+        try {
+            val cfg = JSONObject(cfgMetni)
+            val kaynaklar = cfg.optJSONArray("sources") ?: return false
+
+            // * 2026-11-09 OLCUM: dplayer82.site player'i artik "gate" proof-of-work istiyor.
+            // *   NP_CONFIG icinde:  "gate":{"n":"MQ9cFiWmde9t","b":12}
+            // *   gate YOKSA veya p eklenmezse  nm.php  HTTP 404, govde 0 bayt donuyor.
+            // *   p eklendiginde: nm.php -> 200, 2383 B master m3u8.
+            // * Cozum np.js icindeki window.NP_GATE ile BIREBIR ayni:
+            // *   _pncn = "3ehfXg-c2f"  (String.fromCharCode(51,101,104,102,88,103,45,99,50,102))
+            // *   i=0..1e8: _awf = i.toString(36)      // 36 TABAN, ondalik degil
+            // *              SHA-256(n + _pncn + _awf + _pncn)
+            // *              (hash_kelime[5] & 4095) == 0  ise _awf doner
+            // *   hash_kelime[5] = ozet[20..24] big-endian uint32 (JS'te isaretli int; & 4095
+            // *   dusuk 12 biti aldigi icin isaret farki sonucu degistirmiyor).
+            // * Olculen: n="NIthc6IApA2d" -> p="1yz" (i=2555). Bazi n'lerde sifir aday cikabiliyor;
+            // * o durumda ham master yine deneniyor (asagida).
+            val gateProof = gateCoz(cfg.optJSONObject("gate"), iframeHtml)
+
+            for (i in 0 until kaynaklar.length()) {
+                val kaynak = kaynaklar.optJSONObject(i) ?: continue
+                var master = kaynak.optString("master").trim()
+                if (master.isEmpty()) continue
+
+                if (gateProof != null && !master.contains("&p=")) {
+                    master = "$master&p=$gateProof"
+                    Log.d("DiziPalOriginal", "--> gate cozuldu (p=$gateProof), master: ${master.take(90)}…")
+                }
+
+                val varyantlar = masterVaryantlari(master, iframeUrl)
+                if (varyantlar.isEmpty()) continue
+
+                val kalite = kaynak.optString("quality").ifBlank { "Orijinal" }
+                for ((sira, v) in varyantlar.withIndex()) {
+                    // * 2026-11-10 KRITIK: varyant adresi de (nl.php) gate "p" istiyor.
+                    // * Eksik verilirse player "bad io http error 2004" / 404 aliyor.
+                    // * masterVaryantlari zaten p'yi ekliyor; yine de garanti altina aliyoruz.
+                    var varyantUrl = v
+                    if (gateProof != null && !varyantUrl.contains("&p=") && !varyantUrl.contains("?p=")) {
+                        varyantUrl = "$varyantUrl&p=$gateProof"
+                    }
+                    callback(
+                        newExtractorLink(
+                            source = this.name,
+                            name = if (varyantlar.size > 1) "${this.name} · $kalite #$sira" else "${this.name} · $kalite",
+                            url = varyantUrl,
+                            type = ExtractorLinkType.M3U8
+                        ) {
+                            this.referer = iframeUrl
+                            this.quality = if (varyantUrl.contains("1080")) 1080 else if (varyantUrl.contains("720")) 720 else 0
+                        }
+                    )
+                }
+                bulundu = true
+            }
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> NP_CONFIG parse hatasi: ${e.message}")
+        }
+        return bulundu
+    }
+
+    // * YENI akis: player yukunden "sources:[{file:..}]" / "apiUrl" / "master.m3u8" cikar
+    private suspend fun yeniAkisCoz(
+        iframeHtml: String,
+        iframeUrl: String,
+        subtitleCallback: (SubtitleFile) -> Unit,
+        callback: (ExtractorLink) -> Unit
+    ): Boolean {
+        // * 2026-11-04: CloudStream'in KENDI calisan extractoru "DPlayer (Auto)" = ContentX.
+        // * ContentXExtractor.kt'yi baksmali ile soktum; gercek zinciri su:
+        // *   1) iframe HTML icinde  window.openPlayer('<VID>')  -> VID
+        // *   2) GET  https://dplayer82.site/source2.php?v=<VID>   (mainUrl + "/source2.php?v=" + VID)
+        // *   3) cevap KACISLI JSON:  \"file\":\"<m3u8>\",\"label\":\"<etiket>\"
+        // *   4) her eslesme icin ExtractorLink(referer = iframeUrl, quality = Unknown)
+        // *   5) ek olarak  ,\"<vtt>\",\"Türkçe...\"  -> altyazi
+        // * Onceki halimiz normallesmis metinde "sources:[{file:..}]" ariyordu; yeni yukte
+        // * boyle bir sey YOK, o yuzden hep "kaynak bulunamadi" diyordu.
+        val norm = iframeHtml.replace("\\/", "/")
+
+        val kaynaklar = mutableListOf<String>()
+        val gorulen = mutableSetOf<String>()
+
+        /** source2.php cevabini (veya herhangi bir player yukunu) ayristirir. */
+        fun ayristir(metin: String, etiketOnek: String) {
+            // * 2026-11-04 GERCEK GOVDE (source2.php, 2769 B):
+            // *   {"state":true,"expired":false,"playlist":[{"sources":[
+            // *     {"default":false,"type":"hls","title":"Türkçe Altyazı",
+            // *      "mimeType":"application/vnd.apple.mpegurl",
+            // *      "file":"https:\/\/dplayer82.site\/m.php?v=cHVQ..."}]}]}
+            // * Yani: normal JSON, sadece "\\/" kacisli. Dosya adi m.php / master.m3u8
+            // * olabiliyor -> ".m3u8" sartı KOYMAYACAGIZ.
+            val desen = Regex(""""file"\s*:\s*"([^"]+)"""")
+            desen.findAll(metin).forEach { eslesme ->
+                var adres = eslesme.groupValues[1]
+                    .replace("\\/", "/")
+                    .replace("\\u0026", "&")
+                    .replace("\\", "")
+                    .trim()
+                if (adres.isBlank()) return@forEach
+                adres = when {
+                    adres.startsWith("//") -> "https:$adres"
+                    !adres.startsWith("http") -> "https://$adres"
+                    else -> adres
+                }
+                if (gorulen.add(adres)) {
+                    Log.d("DiziPalOriginal", "--> kaynak bulundu ($etiketOnek): $adres")
+                    kaynaklar.add(adres)
+                }
+            }
+        }
+
+        // * ADIM 1: window.openPlayer('<VID>')
+        val videoId = Regex("""window\.openPlayer\(\s*['"]([^'"]+)['"]""")
+            .find(norm)?.groupValues?.get(1)
+        Log.d("DiziPalOriginal", "--> openPlayer id: $videoId")
+
+        // * ADIM 2: <mainUrl>/source2.php?v=<VID>
+        if (!videoId.isNullOrBlank()) {
+            // * dikkat: substringBefore("/") "https:" birakir -> sema + host'u elle ayir
+            val taban = run {
+                val semaSon = iframeUrl.indexOf("://")
+                if (semaSon <= 0) return@run mainUrl
+                val kalan = iframeUrl.substring(semaSon + 3)
+                val host = kalan.substringBefore("/")
+                if (host.isBlank()) mainUrl else "${iframeUrl.substring(0, semaSon)}://$host"
+            }
+            val tunel = "$taban/source2.php?v=$videoId"
+            Log.d("DiziPalOriginal", "--> source2: $tunel")
+            try {
+                val cevap = app.get(tunel, headers = getHeaders(iframeUrl), timeout = 20000L).text
+                Log.d("DiziPalOriginal", "--> source2 cevabi ${cevap.length} bayt")
+                ayristir(cevap, "source2")
+            } catch (e: Exception) {
+                Log.e("DiziPalOriginal", "--> source2 alinamadi: ${e.message}")
+            }
+        }
+
+        // * 2026-11-27 YENI YOL (dizipal1829 + dplayer82 np.js):
+        // * Chrome net-export kaydindan OLCULEN gercek zincir:
+        // *   iframe.php?v=<tok>            -> 200 (HTML, np.js yukler)
+        // *   nm.php?v=<tok>                -> 200 master manifest
+        // *   nl.php?v=<tok>   (x3)         -> 200 varyant manifestleri
+        // *   nsub.php?v=<tok>              -> altyazi
+        // *   lkm-<rastgele>.<rastgele>.com/f/.../CDawb750.jpg?v=1 -> segment (MPEG-TS)
+        // * ONEMLI: bu token'lar adres cubuguna yapistirilinca 404 donuyor; yalnizca
+        // *   Referer = iframe URL iken calisiyorlar. Bu yuzden AYNI iframe HTML'i icinden
+        // *   cikarilip, referer = iframeUrl ile cagriliyor.
+        // * Eski openPlayer/source2.php yolu ARTIK YOK, ama fallback olarak birakildi.
+        fun phpTokenlariCikar(metin: String, ad: String): MutableList<String> {
+            val bulunan = mutableListOf<String>()
+            // * hem "nm.php?v=..." hem "nm.php\/v?..." hem kacisli bicimler
+            val desen = Regex(
+                """(?:^|[/"'\s])""" + ad + """(?:\.php)?\??[^"'\s]*?v=([A-Za-z0-9_\-]{20,})"""
+            )
+            desen.findAll(metin).forEach { m ->
+                val tok = m.groupValues[1]
+                if (!bulunan.contains(tok)) bulunan.add(tok)
+            }
+            return bulunan
+        }
+
+        val nmTokenlar = phpTokenlariCikar(norm, "nm")
+        val nlTokenlar = phpTokenlariCikar(norm, "nl")
+        Log.d("DiziPalOriginal", "--> nm token: ${nmTokenlar.size}, nl token: ${nlTokenlar.size}")
+
+        val dplayerTaban = run {
+            val semaSon = iframeUrl.indexOf("://")
+            if (semaSon <= 0) return@run "https://four.dplayer82.site"
+            val kalan = iframeUrl.substring(semaSon + 3)
+            val host = kalan.substringBefore("/")
+            if (host.isBlank()) "https://four.dplayer82.site"
+            else "${iframeUrl.substring(0, semaSon)}://$host"
+        }
+
+        if (nmTokenlar.isNotEmpty() || nlTokenlar.isNotEmpty()) {
+            for (tok in nmTokenlar) {
+                val masterUrl = "$dplayerTaban/nm.php?v=$tok"
+                Log.d("DiziPalOriginal", "--> NM deneniyor: ${masterUrl.take(80)}…")
+                try {
+                    val govde = app.get(masterUrl, headers = getHeaders(iframeUrl), timeout = 20000L).text
+                    if (govde.contains("#EXT", ignoreCase = true) || govde.contains(".m3u8")) {
+                        Log.d("DiziPalOriginal", "--> NM manifest ${govde.length} bayt")
+                        // * master -> varyantlari cikar (nl.php adresleri master icinde)
+                        for (v in masterVaryantlari(masterUrl, iframeUrl)) {
+                            if (gorulen.add(v)) kaynaklar.add(v)
+                        }
+                        if (kaynaklar.isEmpty()) {
+                            for (v in phpTokenlariCikar(govde, "nl")) {
+                                val vu = "$dplayerTaban/nl.php?v=$v"
+                                if (gorulen.add(vu)) kaynaklar.add(vu)
+                            }
+                        }
+                        // * master'in kendisi de calisiyorsa ekle (CloudStream master'i cozer)
+                        if (kaynaklar.isEmpty() && gorulen.add(masterUrl)) kaynaklar.add(masterUrl)
+                    } else {
+                        Log.w("DiziPalOriginal", "--> NM manifest degil (${govde.length} bayt)")
+                    }
+                } catch (e: Exception) {
+                    Log.e("DiziPalOriginal", "--> NM alinamadi: ${e.message}")
+                }
+            }
+
+            // * nm calismadiysa dogrudan nl token'lari (zaten varyant manifest)
+            for (tok in nlTokenlar) {
+                val varyantUrl = "$dplayerTaban/nl.php?v=$tok"
+                if (gorulen.add(varyantUrl)) kaynaklar.add(varyantUrl)
+            }
+
+            // * ALTYAZI: nsub.php
+            for (tok in phpTokenlariCikar(norm, "nsub")) {
+                try {
+                    subtitleCallback.invoke(
+                        newSubtitleFile(
+                            lang = "Türkçe",
+                            url = "$dplayerTaban/nsub.php?v=$tok"
+                        ) {
+                            headers = mapOf("Referer" to iframeUrl)
+                        }
+                    )
+                } catch (e: Exception) {
+                    Log.w("DiziPalOriginal", "--> altyazi eklenemedi: ${e.message}")
+                }
+            }
+        }
+
+        // * ADIM 3: yukun kendisinde zaten m3u8 varsa onlari da al
+        ayristir(norm, "")
+        ayristir(norm, "gömülü")
+
+        if (kaynaklar.isEmpty()) {
+            Log.e("DiziPalOriginal", "--> yeni akista kaynak bulunamadi")
+            return false
+        }
+
+        // * m.php?v=... bir MASTER manifest. Iceriginden varyantlari cikar.
+        val nihaiListe = mutableListOf<Pair<String, ExtractorLinkType>>()
+        for (aday in kaynaklar) {
+            val tur = if (aday.contains(".m3u8")) ExtractorLinkType.M3U8
+            else if (aday.contains(".mp4")) ExtractorLinkType.VIDEO
+            else ExtractorLinkType.M3U8
+
+            if (aday.contains("master.m3u8") || Regex("""/m\.php\?""").containsMatchIn(aday)) {
+                val varyantlar = masterVaryantlari(aday, iframeUrl)
+                Log.d("DiziPalOriginal", "--> master varyant sayisi: ${varyantlar.size}")
+                for (v in varyantlar) nihaiListe.add(v to tur)
+            } else {
+                nihaiListe.add(aday to tur)
+            }
+        }
+
+        for ((sira, cift) in nihaiListe.withIndex()) {
+            val (url, tur) = cift
+            callback(
+                newExtractorLink(
+                    source = this.name,
+                    name = if (nihaiListe.size > 1) "${this.name} · Sunucu #${sira + 1}" else "${this.name} · Ana Sunucu",
+                    url = url,
+                    type = tur
+                ) {
+                    this.referer = iframeUrl
+                    this.quality = Qualities.Unknown.value
+                }
+            )
+        }
+
+        // * Altyazilar:  ,\"<adres>\"  ,\"Türkçe...\"  (ContentX ile ayni desen)
+        Regex(""",\\"([^\']+)\\",\\"Türkçe""").findAll(norm).forEach { eslesme ->
+            val adres = fixUrl(eslesme.groupValues[1].replace("\\", ""))
+            subtitleCallback(SubtitleFile(lang = "Türkçe", url = adres))
+        }
+
+        return true
+    }
+
+    // * ".../ujgwfx4lhhpt_,n,h,.urlset/master.m3u8?v=..." -> ".../ujgwfx4lhhpt_n/index-v1-a1.m3u8"
+    private fun masterVaryantTuret(master: String): String? {
+        return try {
+            val kok = master.substringBefore("/master.m3u8")
+            if (!kok.contains("/")) return null
+            val yol = kok.substringBeforeLast("/")
+            val dosya = kok.substringAfterLast("/")
+            val anahtar = dosya.substringBefore("_,")
+            if (anahtar.isEmpty() || anahtar == dosya) return null
+            "$yol/${anahtar}_n/index-v1-a1.m3u8"
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    // * dplayer82.site "gate" proof-of-work cozucusu.
+    // *
+    // * 2026-11-10 OLCUM (CANLI): Algoritma DEGISTI. Eski surum artik 404 uretiyor.
+    // *   ESKI (v118 ve oncesi): SHA-256(n + "3ehfXg-c2f" + i.toString(36) + "3ehfXg-c2f")
+    // *                           -> kelime5 (= ozet[20..24]) & 4095 == 0
+    // *   YENI (v119+): HTML'in ICINE gomulu window.NP_GATE override'i gecerli (np.js'teki
+    // *                 fallback DEGIL). Sayfadaki gercek kod:
+    // *     window.NP_GATE=function(_vy,_ego){
+    // *       var _bmuq=String.fromCharCode(116,77,122,122,101,100,79,90,117,105); // "tMzzedOZui"
+    // *       for(var _rt=0;_rt<1e8;_rt++){
+    // *         var _ihd=_rt.toString(10);                                    // ONDALIK
+    // *         if((_ego(_ihd+'|'+_bmuq+'|'+_vy)[7]>>>20)===0) return _ihd;   // 8. kelime
+    // *       } return ""; };
+    // *   Yani: SHA-256(i + "|" + SALT + "|" + n),  word[7] >>> 20 == 0  (ust 20 bit sifir)
+    // *   SALT (_bmuq) her sayfada ayni: "tMzzedOZui". Yine de HTML'den OKUMAK daha guvenli;
+    // *   bulunamazsa bu sabit kullanilir.
+    // *   Olculen: n="fSv1rgp2NHfZ" -> p="7183" -> nm.php 200, 2383 B master.
+    // * Donus: eklenmesi gereken "p" degeri; gate yoksa/cozulemezse null.
+    private fun gateCoz(gate: JSONObject?, html: String? = null): String? {
+        val n = gate?.optString("n")?.trim().orEmpty()
+        if (n.isEmpty()) return null
+
+        // * SALT'i HTML'deki String.fromCharCode(...) dizisinden coz; yoksa sabit.
+        var salt = "tMzzedOZui"
+        try {
+            if (html != null) {
+                val m = Regex("""_bmuq\s*=\s*String\.fromCharCode\(([\d,\s]+)\)""").find(html)
+                val kodlar = m?.groupValues?.get(1)
+                    ?.split(",")?.mapNotNull { it.trim().toIntOrNull() }
+                if (!kodlar.isNullOrEmpty()) {
+                    salt = kodlar.joinToString("") { it.toChar().toString() }
+                    Log.d("DiziPalOriginal", "--> gate SALT HTML'den okundu: \"$salt\"")
+                }
+            }
+        } catch (e: Exception) {
+            Log.w("DiziPalOriginal", "--> gate SALT okunamadi, sabit kullanilacak: ${e.message}")
+        }
+
+        val ozet = java.security.MessageDigest.getInstance("SHA-256")
+        for (i in 0 until 5_000_000) {
+            val aday = i.toString()               // * toString(10) -> ONDALIK (36 taban DEGIL)
+            val h = ozet.digest("$aday|$salt|$n".toByteArray(Charsets.UTF_8))
+            // * JS'te ee(...)[7] = 8. 32-bit kelime = ozet[28..32]
+            val kelime7 = ((h[28].toInt() and 0xFF) shl 24) or
+                          ((h[29].toInt() and 0xFF) shl 16) or
+                          ((h[30].toInt() and 0xFF) shl 8)  or
+                           (h[31].toInt() and 0xFF)
+            // * JS >>> 20 isaretsiz kaydirma; ust 20 bit sifirsa sonuc 0 olur.
+            if ((kelime7 ushr 20) == 0) {
+                Log.d("DiziPalOriginal", "--> gate: n=$n p=$aday (i=$i, salt=$salt)")
+                return aday
+            }
+        }
+        Log.w("DiziPalOriginal", "--> gate cozulemedi (n=$n), ham master denenecek")
+        return null
+    }
+
+    // * master manifest -> #EXT-X-STREAM-INF varyantlari (yoksa master'in kendisi)
+    // * 2026-11-09 OLCUM (canli, dizipal1825 -> sn.dplayer82.site):
+    // *   nm.php?v=<tok>&p=<proof>  -> 200, 2383 B
+    // *     #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio0",...,URI="https://sn.dplayer82.site/nl.php?v=..."
+    // *     #EXT-X-STREAM-INF ...  -> nl.php?v=<VIDEO>  (ses grubu ayri nl.php)
+    // *   varyant nl.php -> 200, 28694 B, 248 segment
+    // *     segmentler: https://lkm-<rastgele>.t15jsn091o.com/f/.../6f315.jpg?v=1
+    // *   seg -> 200, ilk8 = 47 40 11 10 00 42 f0 25  => MPEG-TS sync 0x47 DOGRULANDI
+    // * Dikkat: EXT-X-MEDIA URI'leri de "nl.php" ve master gibi p istiyor olabilir; bu yuzden
+    // * varyant listesine sadece STREAM-INF satirlarini aliyoruz (ses grubu CloudStream
+    // * tarafindan master uzerinden zaten cozulur).
+    private suspend fun masterVaryantlari(master: String, iframeUrl: String): List<String> {
+        val varyantlar = mutableListOf<String>()
+        // * 2026-11-10: gate proof ("&p=") master'da var; varyant URL'lerine de TASINMALI.
+        // * Master: ".../nm.php?v=XXX&p=7183" -> varyant: ".../nl.php?v=YYY" + "&p=7183"
+        val gateP = Regex("""[&?]p=([^&]+)""").find(master)?.groupValues?.get(1)
+        fun pEkle(u: String): String {
+            if (gateP == null) return u
+            if (u.contains("&p=") || u.contains("?p=")) return u
+            return "$u&p=$gateP"
+        }
+        try {
+            val man = app.get(master, headers = getHeaders(iframeUrl), timeout = 20000L).text
+            if (man.contains("#EXT-X-STREAM-INF")) {
+                val satirlar = man.lines()
+                for (j in satirlar.indices) {
+                    if (satirlar[j].startsWith("#EXT-X-STREAM-INF")) {
+                        val sonraki = satirlar.getOrNull(j + 1)?.trim().orEmpty()
+                        if (sonraki.isNotEmpty() && !sonraki.startsWith("#")) {
+                            val ham = if (sonraki.startsWith("http")) sonraki else fixUrl(sonraki)
+                            varyantlar.add(pEkle(ham))
+                        }
+                    }
+                }
+            } else if (man.contains("#EXTINF")) {
+                // * Master zaten medya manifesti -> dogrudan kullan
+                varyantlar.add(pEkle(master))
+            }
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> master alinamadi: ${e.message}")
+        }
+        if (varyantlar.isEmpty()) {
+            masterVaryantTuret(master)?.let { varyantlar.add(pEkle(it)) } ?: varyantlar.add(master)
+        }
+        Log.d("DiziPalOriginal", "--> masterVaryantlari: ${varyantlar.size} varyant, gateP=$gateP")
+        return varyantlar
+    }
+
+    // 3. ESKI SIFRE COZME (geriye donuk yedek): div[data-rm-k=true]
+    private fun String.decodeHex(): ByteArray {
+        check(length % 2 == 0) { "Hex string çift uzunlukta olmalıdır" }
+        return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    }
+
+    private fun decryptEski(rawJsonText: String): String {
+        return try {
+            val passphrase = "3hPn4uCjTVtfYWcjIcoJQ4cL1WWk1qxXI39egLYOmNv6IblA7eKJz68uU3eLzux1biZLCms0quEjTYniGv5z1JcKbNIsDQFSeIZOBZJz4is6pD7UyWDggWWzTLBQbHcQFpBQdClnuQaMNUHtLHTpzCvZy33p6I7wFBvL4fnXBYH84aUIyWGTRvM2G5cfoNf4705tO2kv"
+
+            val ctMatch = """"ciphertext"\s*:\s*"([^"]+)"""".toRegex().find(rawJsonText)?.groupValues?.get(1)
+                ?: return ""
+            val ivMatch = """"iv"\s*:\s*"([^"]+)"""".toRegex().find(rawJsonText)?.groupValues?.get(1)
+                ?: return ""
+            val saltMatch = """"salt"\s*:\s*"([^"]+)"""".toRegex().find(rawJsonText)?.groupValues?.get(1)
+                ?: return ""
+
+            val salt = saltMatch.decodeHex()
+            val iv = ivMatch.decodeHex()
+            val ciphertext = android.util.Base64.decode(ctMatch, android.util.Base64.DEFAULT)
+
+            val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA512")
+            val spec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, 999, 256)
+            val secret = javax.crypto.spec.SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+
+            val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, secret, javax.crypto.spec.IvParameterSpec(iv))
+
+            var finalUrl = String(cipher.doFinal(ciphertext), Charsets.UTF_8).replace("\\/", "/")
+            finalUrl = when {
+                finalUrl.startsWith("://") -> "https$finalUrl"
+                finalUrl.startsWith("//") -> "https:$finalUrl"
+                !finalUrl.startsWith("http") -> "https://$finalUrl"
+                else -> finalUrl
+            }
+            finalUrl
+        } catch (e: Exception) {
+            Log.e("DiziPalOriginal", "--> eski decrypt hatasi: ${e.message}")
+            ""
+        }
+    }
+
+    private fun getHeaders(baseUrl: String): Map<String, String> {
+        // * 2026-11-27: UA Chrome/120 -> 157. Net-export kaydinda calisan tarayici
+        // * Chrome/157.0.0.0 idi. DiziMom'da bu sitede UA surumune gore 403/200
+        // * degistigi OLCULMUSTU (2026-11-23), ayni risk burada da var.
+        // * Sec-Fetch basliklari da eklendi: iframe.php WAF'i navigasyon istemi bekliyor.
+        return mapOf(
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36",
+            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+            "Accept-Language" to "tr-TR,tr;q=0.9,en;q=0.8",
+            "Referer" to baseUrl
+        )
+    }
+}
+

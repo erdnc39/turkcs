@@ -1,70 +1,137 @@
-# ☁️ CloudStream için Türkçe Eklentiler
+# ☁️ TurkCS — Cloudstream Türkçe Eklenti Deposu
 
-[![Boyut](https://img.shields.io/github/repo-size/keyiflerolsun/Kekik-cloudstream?logo=git&logoColor=white&label=Boyut)](#)
-[![Görüntülenme](https://hits.seeyoufarm.com/api/count/incr/badge.svg?url=https://github.com/keyiflerolsun/Kekik-cloudstream&title=Görüntülenme)](#)
-<a href="https://KekikAkademi.org/Kahve" target="_blank"><img src="https://img.shields.io/badge/☕️-Kahve Ismarla-ffdd00" title="☕️ Kahve Ismarla" style="padding-left:5px;"></a>
+**Cloudstream** için hazırlanmış, tamamen otomatik derlenen ve güncellenen Türkçe eklenti havuzu.
 
-[![CloudStream Derleyici](https://img.shields.io/github/actions/workflow/status/keyiflerolsun/Kekik-cloudstream/Derleyici.yml?label=CloudStream%20Derleyici&logo=github)](https://github.com/keyiflerolsun/Kekik-cloudstream/actions/workflows/Derleyici.yml)
-
-_CloudStream için Türkçe yayın yapan sitelere ait eklentiler.._
-
-_Kullanabilmek için kendiniz derlemelisiniz.._
-
-[Döküman](https://recloudstream.github.io/csdocs/) **━** [Resmi Site](https://dweb.link/ipns/cloudstream.on.fleek.co/) **━** [Wiki](https://cloudstream.miraheze.org/wiki/Main_Page)
-
-[![ForTheBadge made-with-kotlin](https://ForTheBadge.com/images/badges/made-with-kotlin.svg)](https://kotlinlang.org/)
-[![ForTheBadge built-with-love](https://ForTheBadge.com/images/badges/built-with-love.svg)](https://GitHub.com/keyiflerolsun/)
-
-## 💾 Kurulum
-
-1. **[cloudstream/pre-release](https://github.com/recloudstream/cloudstream/releases/tag/pre-release)** _Adresinden güncel APK dosyasını indirip kurun._
-2. **Uygulamanın yüklü olduğu cihazda** _[depoyu otomatik yüklemek için tıklayın](https://keyiflerolsun.me/http-protocol-redirector?r=cloudstreamrepo://raw.githubusercontent.com/keyiflerolsun/Kekik-cloudstream/master/repo.json)_
-   - **veya**
-   - `Depo ekle` _butonuyla **manuel** ekleme yapmak isteyen arkadaşlar için_ `KekikAkademi` _**kısa kod**u mevcuttur._ `Depo ismi` _kısmını boş bırakarak_ `Depo URL'si` _kısmına_ `KekikAkademi` yazarak `Depo ekle` _demeniz yeterli.._
-
-## 📼 Video Anlatım
-
-[![Video](https://github.com/keyiflerolsun/Kekik-cloudstream/raw/master/.github/icons/KisaKod.png?raw=True)](https://t.me/KekikAkademi/1773)
+- 🧩 **29 eklenti** — film, dizi, anime, belgesel, canlı TV
+- 🤖 **Otomatik derleme** — her `master` push'u GitHub Actions tarafından derlenip `builds` dalına `.cs3` + `plugins.json` olarak yazılır
+- 🔒 **Hash doğrulamalı** — uygulama her eklentiyi `plugins.json`'daki SHA-256 ile doğrular
+- 📦 **Tek adresle kurulum** — depoyu bir kez eklemeniz yeterli, güncellemeler kendiliğinden gelir
 
 ---
 
-### 📺 » [Google TV Temel Kurulum Adımları](https://keyiflerolsun.me/Kekik-cloudstream/MiBox)
+## 📦 Kurulum
+
+1. **Cloudstream APK**'sini [recloudstream/cloudstream/releases](https://github.com/recloudstream/cloudstream/releases) adresinden kurun.
+2. Uygulamada **Ayarlar → Eklentiler → Depo ekle** alanına şu adresi yazın:
+
+   ```
+   https://raw.githubusercontent.com/erdnc39/turkcs/builds/repo.json
+   ```
+
+   Veya cihazdaki tarayıcıdan tek tıkla açmak için deep-link:
+
+   ```
+   cloudstreamrepo://raw.githubusercontent.com/erdnc39/turkcs/refs/heads/builds/repo.json
+   ```
+
+3. **Depo ekle** deyin → 29 eklenti listelenir → istediğinizleri indirin.
+
+> Uygulama `plugins.json`'ı **5 dakika** önbelleğe alır. Yeni eklenti ekledikten sonra listeyi görmek için depoyu yenileyin veya uygulamayı kapatıp açın.
 
 ---
 
-## 📱 Repo İçeriği
+## 🧩 Eklentiler
 
-[![Repo](https://github.com/keyiflerolsun/Kekik-cloudstream/raw/master/.github/icons/Repo.jpg?raw=True)](https://raw.githubusercontent.com/keyiflerolsun/Kekik-cloudstream/master/repo.json)
+| Eklenti | Tür |
+|---|---|
+| CanliTV | Live |
+| Ddizi | TvSeries |
+| DiziBox | TvSeries |
+| Dizilla | TvSeries |
+| DiziMom | TvSeries |
+| DiziPal | TvSeries, Movie |
+| DiziPalOriginal | TvSeries, Movie |
+| DiziPod | TvSeries, Movie |
+| DiziYou | TvSeries |
+| FilmMakinesi | Movie |
+| FilmModu | Movie |
+| FullHDFilm | Movie, TvSeries |
+| FullHDFilmizlesene | Movie |
+| HDFilmCehennemi | Movie, TvSeries |
+| HDFilmDelisi | Movie, TvSeries |
+| InatBox | Movie, TvSeries, Live |
+| JetFilmizle | Movie |
+| RecTV | Movie, Live, TvSeries |
+| SelcukFlix | Movie, TvSeries |
+| SetFilmIzle | Movie, TvSeries |
+| SezonlukDizi | TvSeries |
+| SinemaCX | Movie |
+| Sinewix | Movie, TvSeries, Anime |
+| WebteIzle | Movie |
 
 ---
 
-### 🎁 Teşekkürler
+## 🛠 Yerel derleme
 
-- [recloudstream/cloudstream](https://github.com/recloudstream/cloudstream)
-- [hexated/cloudstream-extensions-hexated](https://github.com/hexated/cloudstream-extensions-hexated)
-- [Jacekun/cs3xxx-repo](https://github.com/Jacekun/cs3xxx-repo)
-- [recloudstream/extensions](https://github.com/recloudstream/extensions)
+Gereksinimler: **JDK 17** + **Android SDK** (`platforms;android-36`, `build-tools;36.0.0`).
+
+```powershell
+# tek bir eklentiyi derle → <Eklenti>/build/<Eklenti>.cs3
+.\gradlew.bat :FilmModu:make
+
+# tümünü derle + plugins.json üret
+.\gradlew.bat make makePluginsJson -x :RecTV:make -x :RecTV:writeCacheEntry
+```
+
+**Yeni eklenti ekleme**
+
+1. `__Temel/` klasörünü kopyalayın, adını eklenti adıyla değiştirin (klasör adı = eklenti adı).
+2. `settings.gradle.kts` klasörde `build.gradle.kts` varsa projeyi **otomatik** dahil eder; `__Temel` hariç tutulmuştur.
+3. `<Ad>.build.gradle.kts` içindeki `description`, `tvTypes`, `iconUrl` alanlarını doldurun.
+4. `<Ad>Plugin.kt` → `registerMainAPI(...)` zaten bağlıdır; `<Ad>.kt` içindeki CSS seçicileri doldurulur.
+5. `.\gradlew.bat :<Ad>:make` ile derleyip telefona kopyalayarak test edin.
 
 ---
 
-## 🌐 Telif Hakkı ve Lisans
+## 🔄 Güncelleme akışı
 
-* *Copyright (C) 2023 by* [keyiflerolsun](https://github.com/keyiflerolsun) ❤️️
-* [GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007](https://github.com/keyiflerolsun/Kekik-cloudstream/blob/master/LICENSE) *Koşullarına göre lisanslanmıştır..*
+```
+master'a push  →  GitHub Actions "CloudStream Derleyici"
+                     ├─ tüm eklentileri derler
+                     ├─ eski .cs3 dosyalarını temizler
+                     ├─ plugins.json üretir (+ RecTV kaydı)
+                     └─ builds dalına zorla push eder
+```
 
-## ♻️ İletişim
+- Eklenti `build.gradle.kts` içindeki `version` değeri değiştiğinde uygulama kendiliğinden günceller.
+- `status` alanı: `0` kapalı · `1` sorunsuz · `2` yavaş · `3` yalnızca beta
 
-*Bizimle iletişime geçmek isterseniz, **Telegram**'dan mesaj göndermekten çekinmeyin;* [@KekikKahve](https://t.me/KekikKahve)
+---
 
-## 💸 Bağış Yap
+## 🩺 Sağlam kontrolü
 
-**[☕️ Kahve Ismarla](https://KekikAkademi.org/Kahve)**
+Tüm yardımcı betikler `araclar/` klasöründedir:
 
-## 💻 Katkı Sağlayanlar
-<a href="https://github.com/keyiflerolsun/Kekik-cloudstream/graphs/contributors?selectedMetric=additions" target="_blank">
-  <img src="https://stg.contrib.rocks/image?repo=keyiflerolsun/Kekik-cloudstream" />
-</a>
+| Betik | Ne işe yarar |
+|---|---|
+| `araclar/SAGLIK.py` | Bütün eklentilerin `mainUrl` adreslerini canlı denetler — ek bağımlılık gerektirmez |
+| `araclar/CANLI_TEST.py` | Eklentilerin `search()` katmanını canlı test eder: adresi ve seçiciyi **Kotlin kodundan okuyup** siteye gider, dönen sonuç sayısını verir (`pip install lxml cssselect`) |
+| `araclar/KONTROL.py` | CI'ın kullandığı otomatik alan adı güncelleyici → `domain-degisikligi` branch'i + PR açar |
+| `araclar/*_bakalim.py` | Eklenti geliştirirken yazılmış video-linki çözümleme notları (derlemeye dahil değildir) |
 
-***
+`SAGLIK.py` kullanım:
 
-> **[@KekikAkademi](https://t.me/KekikAkademi)** *için yazılmıştır..*
+```bash
+python3 araclar/SAGLIK.py          # rapor
+python3 araclar/SAGLIK.py --apply  # mainUrl güncelle + version artır
+```
+
+---
+
+## ⚠️ Bilinmesi gerekenler
+
+- Bazı kaynak siteler **Cloudflare** arkasındadır; uygulama dışındaki düz HTTP istekleri `403` alabilir. Uygulama içinde `CloudflareKiller` devreye girer.
+- Alan adı değişikliklerinde eklenti, adres düzeltilene kadar çalışmaz — `SAGLIK.py` bunu tespit eder.
+- Bu depo **resmi Cloudstream projesi değildir**; eklentiler topluluk tarafından yazılır ve moderasyon yapılmaz.
+
+---
+
+## ⚖️ Yasal
+
+Bu depo yalnızca **herkese açık ve ücretsiz** yayın yapan kaynaklara erişim sağlar. Telif hakkı içeren içeriği barındırmaz veya dağıtmaz. Yasadışı eklenti kullanımına izin verilmez.
+
+---
+
+## 🙏 Kaynak
+
+Bu depo, eklentilerin ve derleme altyapısının orijinal kaynağı olan **[feroxx/Kekik-cloudstream](https://github.com/feroxx/Kekik-cloudstream)** deposunun çatallanmasıdır.
