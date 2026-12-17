@@ -514,8 +514,12 @@ class SelcukFlix : MainAPI() {
     //   sabit ve dongu degiskeni HTML'den parse edilir.
     // ---------------------------------------------------------------------------
     private fun npGateKural(iframeHtml: String): Map<String, Any>? {
-        val kod = Regex("""NP_GATE\s*=\s*function\(\w+,\w+\)\s*\{(.*?)\}\s*;""")
-            .find(iframeHtml)?.groupValues?.get(1) ?: return null
+        val tamFn = Regex("""NP_GATE\s*=\s*function\((\w+),(\w+)\)\s*\{(.*?)\}\s*;""")
+            .find(iframeHtml) ?: return null
+        val nParam = tamFn.groupValues[1]      // orn. _gq / _an
+        val kod = tamFn.groupValues[3]
+        // sabit degisken adi: var _cgwb=String.fromCharCode(...)
+        val sabitVar = Regex("""(?:^|[;{])var\s+(\w+)\s*=\s*String\.fromCharCode""").find(kod)?.groupValues?.get(1) ?: ""
         val n = Regex(""""gate"\s*:\s*\{\s*"n"\s*:\s*"([^"]+)"""").find(iframeHtml)?.groupValues?.get(1)
             ?: return null
         val sabit = Regex("""fromCharCode\(([\d,\s]+)\)""").find(kod)?.groupValues?.get(1)
@@ -535,8 +539,9 @@ class SelcukFlix : MainAPI() {
         // parca sirasi: dongu degiskeni ile n/sabit sirasini belirle
         val parcalar = ifade.split("+").map { it.trim() }
         return mapOf(
-            "n" to n, "sabit" to sabit, "kelime" to kelime, "taban" to taban,
-            "parcalar" to parcalar, "pDegisken" to pDegisken
+            "sabit" to sabit, "kelime" to kelime, "taban" to taban,
+            "parcalar" to parcalar, "pDegisken" to pDegisken,
+            "nParam" to nParam, "sabitVar" to sabitVar
         )
     }
 
@@ -548,6 +553,8 @@ class SelcukFlix : MainAPI() {
         val taban = kural["taban"] as Int
         val parcalar = kural["parcalar"] as List<*>
         val pDegisken = kural["pDegisken"] as String
+        val nParam = kural["nParam"] as String
+        val sabitVar = kural["sabitVar"] as String
         var p = 0L
         while (p < 100_000_000L) {
             val ps = if (taban == 36) base36(p) else p.toString()
@@ -555,7 +562,8 @@ class SelcukFlix : MainAPI() {
             for (parca in parcalar) {
                 val s = parca.toString()
                 when {
-                    s == "_gq" -> sb.append(n)
+                    s == nParam -> sb.append(n)
+                    s == sabitVar -> sb.append(sabit)
                     s == pDegisken -> sb.append(ps)
                     s.contains("\"") || s.contains("'") || s.contains(":") || s.contains("|") -> sb.append(s.trim('"', '\''))
                     else -> sb.append(sabit)

@@ -447,18 +447,24 @@ def _ozel_zincirler(html, taban, s):
         if not mbase:
             return None
         master = mbase.group(1)
-        # 2026-12-17: NP_GATE kurali degisti (base10, word[7], n:sabit:p).
-        # Kural iframe HTML'indeki NP_GATE kodundan parse edilir; sabit kural yazilmaz.
         g = _re.search(r'"gate"\s*:\s*\{\s*"n"\s*:\s*"([^"]+)"', t_ife)
-        kodm = _re.search(r'NP_GATE\s*=\s*function\(\w+,\w+\)\s*\{(.*?)\}\s*;', t_ife, _re.S)
-        if not g or not kodm:
+        if not g:
             return master
-        kod = kodm.group(1)
         n = g.group(1)
+        # 2026-12-17: NP_GATE kurali degisken adlari dahil site tarafindan degistiriliyor.
+        #   function(A,B){var S=String.fromCharCode(..); ... if((B(PARCA+'+'+PARCA+'.'+P)[7]&4095)===0)return P}
+        # A=n, S=sabit, P=p; parcalar '+' ile ayrilir, tirnakli ayraclar sabittir.
+        fn = _re.search(r'NP_GATE\s*=\s*function\((\w+),(\w+)\)\s*\{(.*?)\}\s*;', t_ife, _re.S)
+        if not fn:
+            return master
+        nParam = fn.group(1)
+        kod = fn.group(3)
         sabm = _re.search(r'fromCharCode\(([\d,\s]+)\)', kod)
         if not sabm:
             return master
         sabit = "".join(chr(int(x.strip())) for x in sabm.group(1).split(","))
+        sabitVar_m = _re.search(r'(?:^|[;{])var\s+(\w+)\s*=\s*String\.fromCharCode', kod)
+        sabitVar = sabitVar_m.group(1) if sabitVar_m else ""
         tam = _re.search(r'\((\w+\([^()]*\))\[(\d+)\]\s*&\s*4095', kod)
         if not tam:
             return master
@@ -480,11 +486,13 @@ def _ozel_zincirler(html, taban, s):
             ps = _b36(pz) if taban == 36 else str(pz)
             sb = ""
             for parca in parcalar:
-                if parca == "_gq":
+                if parca == nParam:
                     sb += n
                 elif parca == pdeg:
                     sb += ps
-                elif parca.strip('"\'') in (":", "|"):
+                elif sabitVar and parca == sabitVar:
+                    sb += sabit
+                elif parca.strip('"\'') in (":", "|", "."):
                     sb += parca.strip('"\'')
                 else:
                     sb += sabit
