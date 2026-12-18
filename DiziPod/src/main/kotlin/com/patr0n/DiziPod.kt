@@ -6,6 +6,7 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.addTrailer
 import com.lagradost.cloudstream3.utils.*
 import com.lagradost.cloudstream3.utils.AppUtils.tryParseJson
 import org.jsoup.nodes.Element
+import android.util.Log
 
 class DiziPod : MainAPI() {
     override var mainUrl        = "https://dizipod.com"
@@ -174,6 +175,55 @@ class DiziPod : MainAPI() {
                 })
             }
         }
+
+        // * 2026-12-18 (kullanici: "dizipod sezonlar yok"):
+        // *   Detay sayfasi TUM sezon sekmelerini ("a.session-tab": 1. Sezon .. 5. Sezon)
+        // *   gosterir ama HTML'e YALNIZ AKTIF sezonun (genelde 1. Sezon) bolumlerini basar.
+        // *   Olculen stranger-things: detayda 5 sekme, sadece sezon-1'in 8 bolumu;
+        // *   /dizi/stranger-things/stranger-things-2-sezon/ 200 -> 9 bolum,
+        // *   -3-sezon -> 8, -5-sezon -> 8 (her sezon sayfasi kendi bolum listesini verir).
+        // *   Eski kod sadece detaydaki 1. sezonun linklerini aliyordu -> "sezonlar yok".
+        // *   Ek: her sezon sekmesinin href'ini ac ve bolumlerini topla (ayni dilimden
+        // *   sezon/bölüm numarasi aria-degil metinden veya URL'den okunur).
+        val sezonSekmeleri = document.select("a.session-tab[href]")
+            .mapNotNull { it.attr("href").trim().takeIf { h -> h.isNotBlank() } }
+            .distinct()
+            .filter { it != url && !it.endsWith("-1-sezon/") }
+        Log.d("POD", "sezon sekmeleri: ${sezonSekmeleri.size} (detaydaki bolum: ${episodeList.size})")
+
+        suspend fun sezonBolumleri(sezonUrl: String) {
+            val sezDoku = try {
+                if (sezonUrl == url) document else app.get(sezonUrl).document
+            } catch (e: Exception) {
+                Log.w("POD", "sezon sayfasi alinamadi ($sezonUrl): ${e.message}")
+                return
+            }
+            sezDoku.select("a[href*='-sezon-'][href*='-bolum'], a.episode-link[href]").forEach { epLink ->
+                val epHref = fixUrlNull(epLink.attr("href")) ?: return@forEach
+                if (!epHref.contains(mainUrl)) return@forEach
+                val rawText = epLink.text().trim()
+                val metaText = epLink.selectFirst(".episode-meta")?.text()?.trim().orEmpty()
+                val kaynak = if (metaText.isNotBlank()) metaText else rawText
+                val sNum = Regex("""(\d+)\.\s*Sezon""").find(kaynak)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("""-(\d+)-sezon""").find(epHref)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: 1
+                val eNum = Regex("""(\d+)\.\s*Bölüm""").find(kaynak)?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("""-(\d+)-bolum""").find(epHref)?.groupValues?.get(1)?.toIntOrNull()
+                val epTitle = epLink.selectFirst(".episode-title, .title")?.text()?.trim()?.takeIf { it.isNotBlank() }
+                    ?: rawText.substringAfterLast(".").trim().takeIf { it.isNotBlank() }
+                    ?: "Bölüm $eNum"
+                if (episodeList.none { it.data == epHref }) {
+                    episodeList.add(newEpisode(epHref) {
+                        this.name    = epTitle
+                        this.season  = sNum
+                        this.episode = eNum
+                    })
+                }
+            }
+        }
+
+        // detay sayfasinin kendi bolumleri (ilk sezon) zaten yukarida toplandi; diger sekmeler:
+        sezonSekmeleri.forEach { sezonUrl -> sezonBolumleri(sezonUrl) }
 
         val sortedEps = episodeList
             .distinctBy { it.data }
