@@ -115,6 +115,7 @@ class Dizilla : MainAPI() {
                 val title = el.selectFirst("span.mvk-t")?.text()?.trim()?.takeIf { it.isNotBlank() }
                     ?: el.selectFirst("h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
                     ?: img?.attr("alt")?.trim()?.takeIf { it.isNotBlank() }
+                    ?: el.attr("aria-label").trim().takeIf { it.isNotBlank() }
                     ?: return@forEach
                 val poster = fixPosterUrl(fixUrlNull(img?.attr("data-src") ?: img?.attr("src")))
                 items.add(newTvSeriesSearchResponse(title, href, TvType.TvSeries) { posterUrl = poster })
@@ -133,6 +134,7 @@ class Dizilla : MainAPI() {
             val title = el.selectFirst("span.mvk-t")?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: el.selectFirst("h2,h3")?.text()?.trim()?.takeIf { it.isNotBlank() }
                 ?: img?.attr("alt")?.trim()?.takeIf { it.isNotBlank() }
+                ?: el.attr("aria-label").trim().takeIf { it.isNotBlank() }
                 ?: return@forEach
             val poster = fixPosterUrl(fixUrlNull(img?.attr("data-src") ?: img?.attr("src")))
             out.add(newTvSeriesSearchResponse(title, href, TvType.TvSeries) { posterUrl = poster })

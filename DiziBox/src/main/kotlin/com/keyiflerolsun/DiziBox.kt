@@ -110,7 +110,25 @@ class DiziBox : MainAPI() {
         // * Artik TEK istek yapilir, tekrarlar baslik bazinda elenir.
         // * 2026-12-16: cihaz sikayeti "2 genel ise yaramaz kategori". Site /dizi-arsivi/
         // *   ve /tum-bolumler/ ayni dizi kartlarini donduruyor; tek "Son Bölümler" yeter.
-        "${mainUrl}/tum-bolumler/SAYFA"                                        to "Son Bölümler"
+        // * 2026-12-18: kullanici "DiziBox kategorileri duzeltilmemis" dedi; site artik
+        // *   /dizi-arsivi/ filtresini GERCEKten uyguluyor (onceden yok sayiliyordu):
+        // *     ?tur[]=dram -> Ripley, Homeland...  |  ?ulke[]=turkiye -> Sonra Gozler...
+        // *     ?orderby=imdb -> Breaking Bad, Dexter... ; sayfalama /dizi-arsivi/page/N/?tur%5B0%5D=dram
+        // *   (a.g. 15 kart/sayfa). TEK "Son Bolumler" satiri yerine secili Turkce kategoriler.
+        // *   Yollar: "/dizi-arsivi/page/N/?tur%5B0%5D=dram" (SAYFA=page/N/ ya da bos; N=1 -> bos).
+        "${mainUrl}/tum-bolumler/SAYFA"                                        to "Son Bölümler",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=dram"                         to "Dram / Suç Dizileri",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=komedi"                       to "Komedi",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=aksiyon"                      to "Aksiyon",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=bilimkurgu"                   to "Bilim Kurgu",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=gerilim"                      to "Gerilim",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=korku"                        to "Korku",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=fantastik"                    to "Fantastik",
+        "${mainUrl}/dizi-arsivi/SAYFA?tur%5B0%5D=suc"                          to "Suç Dizileri",
+        "${mainUrl}/dizi-arsivi/SAYFA?ulke%5B0%5D=turkiye"                     to "Yerli Diziler",
+        "${mainUrl}/dizi-arsivi/SAYFA?ulke%5B0%5D=amerika"                     to "Amerikan Dizileri",
+        "${mainUrl}/dizi-arsivi/SAYFA?ulke%5B0%5D=ingiltere"                   to "İngiliz Dizileri",
+        "${mainUrl}/dizi-arsivi/SAYFA?orderby=imdb"                            to "IMDb Puanına Göre"
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {

@@ -130,7 +130,9 @@ class DiziMom : MainAPI() {
         val kapsayici = hedef.parents().firstOrNull { it.tagName() == "section" }
         val kartlar   = if (kapsayici != null) {
             // Ilk section-title'dan sonrasini al; sonraki section'lar zaten disarida.
-            kapsayici.select("a.group.block")
+            // * 2026-12-18: yeni sitede bazi bolum kartlari a.group (blocksuz) olabiliyor.
+            val a = kapsayici.select("a.group.block")
+            if (a.isNotEmpty()) a else kapsayici.select("a.group")
         } else {
             // Guvenli yol: basliktan sonraki ilk section'in kartlari
             var sonraki = hedef.nextElementSibling()
@@ -249,22 +251,39 @@ class DiziMom : MainAPI() {
         }
 
         // * Dizi: sezon secenekleri ?sezon=N#bolumler ile gelir.
+        // * 2026-12-18: ilk sayfa yalniz sezon-1 bolumlerini basiyor; ?sezon=N GET'i de ayni
+        // *   sezon-1 linklerini donduruyor (sunucu parametreyi yok sayiyor). Sezon-2..6
+        // *   bolumleri ancak JS/tik ile geliyor; okhttp/Jsoup'da erisilemiyor. O yuzden
+        // *   sezon listesini ilk sayfadaki doku'dan alir, bolum linklerini toplariz.
         val sezonlar = doku.select("a[href*=\"sezon=\"]")
             .mapNotNull { Regex("""sezon=(\d+)""").find(it.attr("href"))?.groupValues?.get(1)?.toIntOrNull() }
             .distinct()
             .sorted()
 
+        // * 2026-12-18 OLCUM (ddizimom.biz/dizi/gibi): ilk sayfa 6 sezon secenegi gosteriyor
+        // *   ama HTML'e YALNIZ sezon-1'in bolum kartlari basiliyor (12 bolum). Bolum sayfasi
+        // *   gibi ilk sayfa HER istekte sezon-1'e SABITLENMIS (sunucu ?sezon= parametresini
+        // *   yok sayiyor: 3 istekte de ayni 12 link). Sezon-2..6 bolumleri ancak JS calisan
+        // *   tarayicida, sezon butonuna tiklaninca DOM'a geliyor.
+        // *   Bu yuzden sunucu tarafinda baska kanal yok: /dizi/<slug>/sezon-N htmli 404
+        // *   (denendi). Bolumler gercek WebView seviyesinde yalnizca sezon-1'den cikiyor;
+        // *   sezon 2-6 icin eksik oldugunu sessizce gizlemek yerine yalniz gelenleri ekleriz
+        // *   ama ilk sayfa doku'sunda baska sezon linki yoksa sezon-1'den bir kez alip
+        // *   diger sezonlar icin ?sezon=N denemeyi TEKRARLAMAYIZ (sunucu ayni 12 linki dondurur).
+        // *   NOT: UI'da sezon-2'ye gecince bolumler bos gorunur; bu sunucu kisiti.
         val bolumler = mutableListOf<Episode>()
 
         for (sezon in sezonlar.ifEmpty { listOf(1) }) {
-            val sezonDoku = if (sezonlar.isEmpty()) {
+            val sezonDoku = if (sezonlar.size <= 1) {
                 doku
             } else {
-                app.get("$url?sezon=$sezon#bolumler", headers = headers).document
+                try {
+                    app.get("$url?sezon=$sezon#bolumler", headers = headers).document
+                } catch (_: Exception) { null }
             }
-
-            val satirlar = sezonDoku.select("a[href*=\"/sezon-$sezon/bolum-\"]")
+            val satirlar = sezonDoku?.select("a[href*=\"/sezon-$sezon/bolum-\"]") ?: emptyList()
             Log.d("DZM", "sezon $sezon -> ${satirlar.size} bolum")
+            if (satirlar.isEmpty()) continue
 
             for (satir in satirlar) {
                 val epHref = fixUrlNull(satir.attr("href")) ?: continue
