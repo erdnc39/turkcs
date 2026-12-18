@@ -753,6 +753,42 @@ def _adaylar(html, taban, s=None):
     return tek[:14]
 
 
+def _tarayici_html(url, beklenen_ms=45000):
+    """Cloudflare JS challenge icin gercek Chrome ile sayfa HTML'i alir (sadece 403/challenge gorulurse).
+    Playwright yoksa None doner (eski davranis korunur)."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        return None
+    import os
+    chrome = os.environ.get("CHROME_EXE") or r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+    profil = os.environ.get("PW_PROFILE") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                                            ".adb-tmp", "pw-profile")
+    import tempfile
+    os.environ.setdefault("TMP", os.path.join(os.path.dirname(profil), "tmp"))
+    os.environ.setdefault("TEMP", os.environ["TMP"])
+    try:
+        with sync_playwright() as p:
+            kw = dict(executable_path=chrome, headless=False, viewport={"width": 1366, "height": 900}, locale="tr-TR")
+            if os.path.isdir(profil):
+                ctx = p.chromium.launch_persistent_context(profil, **kw)
+            else:
+                ctx = p.chromium.launch(**kw)
+            try:
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                page.goto(url, wait_until="domcontentloaded", timeout=beklenen_ms)
+                for _ in range(18):
+                    page.wait_for_timeout(2500)
+                    t = (page.title() or "").lower()
+                    if "just a moment" not in t and "bir dakika" not in t:
+                        break
+                return page.content()
+            finally:
+                ctx.close()
+    except Exception:
+        return None
+
+
 def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_deseni=None):
     """Uctan uca oynatma olcumu. Sonuc sozlugu dondurur."""
     s = _s()
@@ -795,7 +831,16 @@ def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_desen
 
     # 2) detay -> bolum (varsa)
     try:
-        dh = s.get(detay, headers={"Referer": kok + "/"}, timeout=25).text
+        _dr = s.get(detay, headers={"Referer": kok + "/"}, timeout=25)
+        dh = _dr.text
+        # * 2026-12-18: Cloudflare JS challenge (dizipal1606.com vb.) sadece gercek tarayicide
+        # *   cozuluyor; urllib 403 "Just a moment" alir. Bu durumda sayfayi Chrome'dan al.
+        # *   (Tarayici sadece challenge gorulurse acilir; normal sayfalarda ek maliyet yok.)
+        if _dr.status_code >= 400 or ("Just a moment" in dh[:6000] and "cloudflare" in dh.lower()):
+            _b = _tarayici_html(detay)
+            if _b:
+                dh = _b
+                sonuc["tarayici"] = True
     except Exception as e:
         sonuc["hata"] = "detay acilmadi: " + type(e).__name__
         sonuc["sure"] = round(time.time() - bas, 1)
@@ -808,9 +853,14 @@ def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_desen
             b0 = be[0] if not isinstance(be[0], tuple) else be[0][0]
             bu = urljoin(detay, b0)
             try:
-                bh = s.get(bu, headers={"Referer": detay}, timeout=25).text
+                _br = s.get(bu, headers={"Referer": detay}, timeout=25)
+                bh = _br.text
                 hedef_html, hedef_url = bh, bu
                 sonuc["bolum"] = bu
+                if _br.status_code >= 400 or ("Just a moment" in bh[:6000] and "cloudflare" in bh.lower()):
+                    _b = _tarayici_html(bu)
+                    if _b:
+                        hedef_html, sonuc["tarayici"] = _b, True
             except Exception:
                 pass
 
