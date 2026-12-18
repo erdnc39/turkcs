@@ -167,17 +167,26 @@ class DiziPalOriginal : MainAPI() {
     }
 
     override val mainPage = mainPageOf(
-        // * Yeni tasarim: bolum listesi tek sayfada (a.ep-row kartlari)
-        "${mainUrl}/yeni-eklenen-bolumler"         to "Son Bölümler",
-        "${mainUrl}/diziler"                       to "Tüm Diziler",
-        "${mainUrl}/filmler"                       to "Tüm Filmler",
+        // * 2026-12-18: site navigasyonu: Diziler -> /yabanci-dizi-izle, Filmler -> /film-izle,
+        // *   Bölümler -> /yeni-eklenen-dizi-bolumler; /diziler ve /filmler eski yollar
+        // *   geriye donuk calisir (dene: /film-izle 20 a.tc, /diziler 54 a.tc, /filmler 20, /anime 35).
+        "${mainUrl}/yeni-eklenen-dizi-bolumler"    to "Son Bölümler",
+        "${mainUrl}/yabanci-dizi-izle"             to "Tüm Diziler",
+        "${mainUrl}/film-izle"                     to "Tüm Filmler",
         "${mainUrl}/anime"                         to "Anime",
     )
 
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // * Yeni tasarim: sayfalama ?sayfa=N ile
+        // * 2026-12-18 ACIK DERS (kullanici: "sadece kategori basliklari var, icerik yok"):
+        // *   Next.js site 2026-12'de /series/<slug> ve /movies/<slug> yollarina gecti.
+        // *   Eski posterKarti() yalniz "/dizi/" veya "/film/" iceren href'leri kabul ediyordu
+        // *   -> /diziler a.tc 54, /filmler a.tc 20, /anime a.tc 35 kart VARDI ama hepsi
+        // *   sessizce null donuyordu. Artik 4 yol (/dizi /film /series /movies) da kabul.
+        // * Eski tasarim: sayfalama ?sayfa=N; yeni /film-izle ?page=N kullaniyor (bkz. linkler).
         val url = if (page > 1) {
-            if (request.data.contains("?")) "${request.data}&sayfa=$page" else "${request.data}?sayfa=$page"
+            val ayir = if (request.data.contains("?")) "&" else "?"
+            val anahtar = if (request.data.contains("/film-izle") || request.data.contains("/movies")) "page=$page" else "sayfa=$page"
+            "${request.data}$ayir$anahtar"
         } else {
             request.data
         }
@@ -198,10 +207,13 @@ class DiziPalOriginal : MainAPI() {
 
         val home = mutableListOf<SearchResponse>()
 
-        if (request.data.contains("/yeni-eklenen-bolumler")) {
+        if (request.data.contains("/yeni-eklenen-bolumler") || request.data.contains("/yeni-eklenen-dizi-bolumler")) {
             // * 2026-10-30: yeni tasarim bolum kartlari a.ecl / a.mwr (aria-label tabanli)
-            // * 2026-11-08: bu kartlarda kapak YOK. Arsiv sayfasindan (/diziler) slug->kapak
-            // * haritasi cikarip bolum kartlarina uyguluyoruz. Ek istek 1 adet, tek seferlik.
+            // * 2026-12-18: site bolum listesini /yeni-eklenen-dizi-bolumler adresine tasidi
+            // *   (a.ecl 27 + a.mwr 5, 144 KB). Eski /yeni-eklenen-bolumler 404 degil ama
+            // *   ayni icerik donuyor. Iki yol da ayni parse'tan gecer.
+            // * Kartlarda kapak: a.ecl'de <img> YOK; a.mwr'de var. /diziler'den (a.tc)
+            // * slug->kapak haritasi cikarip bolum kartlarina uyguluyoruz.
             val kapakHaritasi = try {
                 val arsiv = app.get(
                     "$mainUrl/diziler",
@@ -251,7 +263,9 @@ class DiziPalOriginal : MainAPI() {
     // * <a href="/dizi/slug/4-sezon/8-bolum" class="ecl|mwr" aria-label="BASLIK, 4. Sezon 8. Bölüm ...">
     private fun Element.epRowKarti(kapakHaritasi: Map<String, String> = emptyMap()): SearchResponse? {
         val href = fixUrlNull(this.attr("href")) ?: return null
-        if (!href.contains("/dizi/")) return null
+        // * 2026-12-18: bolum kartlari artik /bolum/<slug>-<S>x<E> (orn. /bolum/from-4x1,
+        // *   /bolum/esref-tek-1x1) veya eski /dizi/... yolu. Ikisini de kabul et.
+        if (!href.contains("/dizi/") && !href.contains("/bolum/")) return null
 
         val img = this.selectFirst("img")
         val aria = this.attr("aria-label").trim()
@@ -279,18 +293,27 @@ class DiziPalOriginal : MainAPI() {
         // * yuzden "JSON-LD: 0 sezon, 0 bolum" -> "Konu Bulunamadı / Çok yakında".
         val seriSlug = href.split("/dizi/").lastOrNull()?.split("/")?.take(1)?.firstOrNull()
         val seriUrl = seriSlug?.let { "${mainUrl}/dizi/${seriIzi(it)}" } ?: href
+        // * 2026-12-18: yeni bolum linkleri /bolum/<slug>-<S>x<E> (veya -cN suffixli).
+        // *   Slug icindeki ayirici "-<S>x<E>" son bulunur: "esref-tek-1x1" -> "esref-tek";
+        // *   "from-1x1-c20" -> "from". Bu, /diziler'deki a.tc link kismiyla AYNI slug'dir
+        // *   (kapak haritasi anahtari), ve seri sayfasi "$mainUrl/series/<slug>" olur.
+        val bolumSlug = Regex("""^(.+?)-(\d+)x(\d+)(?:-[a-z0-9]+)?/?$""").find(href)?.groupValues?.get(1)
+            ?.substringAfter("/bolum/")?.trim('/')
+        val seriYeni = if (href.contains("/bolum/") && bolumSlug != null) "${mainUrl}/series/$bolumSlug" else seriUrl
 
         // * 2026-11-08: bolum kartinda kapak yok -> arsiv (a.tc) haritasindan tamamla
-        val nihaiPoster = poster ?: seriSlug?.let { kapakHaritasi[it] }
+        val nihaiPoster = poster ?: (if (href.contains("/bolum/")) kapakHaritasi[bolumSlug] else seriSlug?.let { kapakHaritasi[it] })
 
         // * Sezon/Bolum bilgisi aria-label veya basliktaki "3. Sezon 4. Bölüm" kismindan
         val kaynak = if (aria.isNotBlank()) aria else baslik
         val sezon = Regex("""(\d+)\.\s*Sezon""").find(kaynak)?.groupValues?.get(1)
+            ?: Regex("""-(\d+)x(\d+)(?:-[a-z0-9]+)?/?$""").find(href)?.groupValues?.get(1)
         val bolum = Regex("""(\d+)\.\s*Bölüm""").find(kaynak)?.groupValues?.get(1)
             ?: Regex("""(\d+)-bolum""").find(href)?.groupValues?.get(1)
+            ?: Regex("""-(\d+)x(\d+)(?:-[a-z0-9]+)?/?$""").find(href)?.groupValues?.get(2)
         val etiket = if (sezon != null && bolum != null) " (${sezon}x${bolum})" else ""
 
-        return newTvSeriesSearchResponse(baslik + etiket, seriUrl, TvType.TvSeries) {
+        return newTvSeriesSearchResponse(baslik + etiket, seriYeni, TvType.TvSeries) {
             this.posterUrl = nihaiPoster
         }
     }
@@ -300,7 +323,11 @@ class DiziPalOriginal : MainAPI() {
     private fun Element.posterKarti(): SearchResponse? {
         val a = if (this.tagName() == "a") this else this.selectFirst("a") ?: this.closest("a")
         val href = fixUrlNull(a?.attr("href")) ?: return null
-        if (!href.contains("/dizi/") && !href.contains("/film/")) return null
+        // * 2026-12-18: site /dizi/<slug> -> /series/<slug>, /film/<slug> -> /movies/<slug>
+        // *   oldu. Dört yolu da kabul et; aksi halde /diziler'deki 54 ve /filmler'deki 20
+        // *   kartin tamami null donuyordu ("kategori basliklari var, icerik yok").
+        if (!href.contains("/dizi/") && !href.contains("/film/") &&
+            !href.contains("/series/") && !href.contains("/movies/")) return null
 
         val img = this.selectFirst("img") ?: a?.selectFirst("img")
         // * Baslik: aria-label ilk virgul oncesi; yoksa img alt / title / slug
@@ -318,7 +345,7 @@ class DiziPalOriginal : MainAPI() {
             img?.attr("data-src")?.takeIf { it.isNotBlank() }
                 ?: img?.attr("src")?.takeIf { !it.startsWith("data:") }
         )
-        val tip = if (href.contains("/film/")) TvType.Movie else TvType.TvSeries
+        val tip = if (href.contains("/film/") || href.contains("/movies/")) TvType.Movie else TvType.TvSeries
 
         return if (tip == TvType.Movie) {
             newMovieSearchResponse(baslik, href, TvType.Movie) { this.posterUrl = poster }
@@ -347,7 +374,7 @@ class DiziPalOriginal : MainAPI() {
             sonuc.addAll(document.select("a.ecl, a.mwr").mapNotNull { it.epRowKarti() })
         }
         if (sonuc.isEmpty()) {
-            sonuc.addAll(document.select("a[href*=/dizi/], a[href*=/film/]")
+            sonuc.addAll(document.select("a[href*=/dizi/], a[href*=/film/], a[href*=/series/], a[href*=/movies/]")
                 .mapNotNull { it.posterKarti() })
         }
         // * Ayni dizi birden fazla bolumle gelebilir -> tekille
@@ -363,12 +390,18 @@ class DiziPalOriginal : MainAPI() {
         // *        (+ "Son Bolumler" listesinde 6 link). TVSeason/TVSeries YOK.
         // *        -> "JSON-LD: 0 sezon, 0 bolum" -> RVM episodes bos -> "Çok yakında".
         // *   /dizi/<slug>-dizi-izle        -> 200, TVSeries + containsSeason[].episode[] TAM liste.
-        // * Bolum URL'si geldiyse seri sayfasina gecip bolum listesini oradan aliyoruz; bolum
-        // * listesindeki data alanlari gercek /dizi/<slug>/<s>-sezon/<b>-bolum URL'leri kalir,
-        // * yani loadLinks tarafi degismiyor.
+        // * 2026-12-18: site Next.js'te /series/<slug> ve /movies/<slug> yollarina gecti.
+        // *   /series/from-c04 200: TVSeries -> containsSeason 4 sezon x 10 bolum = 40 bolum
+        // *   (bolum URL'leri /bolum/from-4x1, /bolum/from-1x1-c20 vb.) — JSON-LD hala ayni
+        // *   sema; sadece URL'ler yeni. /dizi/ ve /film/ eski adlar icin korunur.
         val bolumSayfasi = url.contains("/dizi/") && Regex("""/\d+-sezon/\d+-bolum""").containsMatchIn(url)
         val seriSlug = url.split("/dizi/").lastOrNull()?.split("/")?.take(1)?.firstOrNull()
-        val seriUrl = seriSlug?.let { "${mainUrl}/dizi/${seriIzi(it)}" } ?: url
+        val seriUrl = if (url.contains("/series/")) {
+            // * 2026-12-18: yeni seri yollari /series/<slug>; slug'a "-dizi-izle" EKLEME.
+            url
+        } else {
+            seriSlug?.let { "${mainUrl}/dizi/${seriIzi(it)}" } ?: url
+        }
 
         val document = app.get(
             if (bolumSayfasi) seriUrl else url,
@@ -384,7 +417,7 @@ class DiziPalOriginal : MainAPI() {
         val score = document.selectXpath("//*[contains(text(),'IMDB')]/following-sibling::*[1]")
             .text().trim().ifBlank { null }?.let { Score.from10(it) }
 
-        if (url.contains("/dizi/")) {
+        if (url.contains("/dizi/") || url.contains("/series/")) {
             // * Seri adini h1'den turet: "4. Bölüm — 10 Bin Adım (10 Bin Adim) 3. Sezon 4. Bölüm İzle"
             val temiz = h1.substringAfter("— ").substringBefore(" (")
                 .ifBlank { h1.substringBefore(" izle") }
@@ -452,11 +485,17 @@ class DiziPalOriginal : MainAPI() {
                         for (i in 0 until eps.length()) {
                             val ep = eps.optJSONObject(i) ?: continue
                             val epUrl = fixUrlNull(ep.optString("url").trim()) ?: continue
-                            if (!epUrl.contains("-sezon")) continue
+                            // * 2026-12-18: yeni URL'ler /bolum/from-4x1, /bolum/from-1x1-c20
+                            // *   biciminde; eski /dizi/<slug>/4-sezon/1-bolum de desteklenir.
+                            // *   episodeNumber alani varsa veya slug'da -SxE varsa ayikla.
+                            val sx = Regex("""-(\d+)x(\d+)(?:-[a-z0-9]+)?/?$""").find(epUrl)
+                            if (!epUrl.contains("-sezon") && sx == null) continue
                             val s = szNo
                                 ?: Regex("""/(\d+)-sezon/""").find(epUrl)?.groupValues?.get(1)?.toIntOrNull()
+                                ?: sx?.groupValues?.get(1)?.toIntOrNull()
                             val b = ep.optInt("episodeNumber", 0).takeIf { it > 0 }
                                 ?: Regex("""/(\d+)-bolum""").find(epUrl)?.groupValues?.get(1)?.toIntOrNull()
+                                ?: sx?.groupValues?.get(2)?.toIntOrNull()
                             if (s == null || b == null) continue
                             val ad = ep.optString("name").trim().ifBlank { "$b. Bölüm" }
                             bolumler.add(newEpisode(epUrl) {
@@ -472,6 +511,25 @@ class DiziPalOriginal : MainAPI() {
             }
 
             // 2) Yedek: sayfadaki bolum linkleri (JSON-LD yoksa)
+            if (bolumler.isEmpty()) {
+                // * 2026-12-18: yeni bolum linkleri /bolum/<slug>-<S>x<E> biciminde:
+                // *   /bolum/from-4x1, /bolum/esref-tek-1x1, /bolum/from-1x1-c20 (ek suffix).
+                // *   Eski /dizi/slug/4-sezon/1-bolum yapisi da korunur.
+                bolumler.addAll(document.select("a[href*=/bolum/]").mapNotNull { el ->
+                    val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
+                    val m = Regex("""-(\d+)x(\d+)(?:-[a-z0-9]+)?/?$""").find(href) ?: return@mapNotNull null
+                    val sezon = m.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                    val bolum = m.groupValues[2].toIntOrNull() ?: return@mapNotNull null
+                    val ep = newEpisode(href) {
+                        val aria = el.attr("aria-label").trim()
+                        this.name    = aria.ifBlank { el.attr("title").removeSuffix(" izle").trim() }
+                            .ifBlank { "Bölüm $bolum" }
+                        this.season  = sezon
+                        this.episode = bolum
+                    }
+                    ep
+                })
+            }
             if (bolumler.isEmpty()) {
                 bolumler.addAll(document.select("a[href*=/dizi/]").mapNotNull { el ->
                     val href = fixUrlNull(el.attr("href")) ?: return@mapNotNull null
