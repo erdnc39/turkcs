@@ -563,6 +563,44 @@ def _ozel_zincirler(html, taban, s):
     except Exception:
         pass
 
+    # --- 2026-12-18: DiziPalOriginal (dizipal1606.com) dplayer82.site ---
+    #   Next.js RSC: "enc":{ciphertext,iv,salt} + "k" -> PBKDF2-HMAC-SHA512(k,salt,999) AES-CBC
+    #   -> //sn.dplayer82.site/iframe.php?v=... -> NP_CONFIG.sources[0].master (nm.php?v=)
+    #   + gate{n} + NP_GATE: p = pow; master/nl.php + "&p="+p (p yoksa 404!)
+    #   Not: DiziPalOriginal.kt gibi p'yi QUERY'ye ekler (&p=), header'a degil.
+    try:
+        import base64 as _b3, hashlib as _h3, json as _j3
+        _kay = html
+        if '"ciphertext"' not in _kay:
+            # RSC kacisli: \"ciphertext\" -> "
+            _kay = html.replace('\\"', '"')
+        _ct3 = re.search(r'"ciphertext"\s*:\s*"([^"]+)"', _kay)
+        _iv3 = re.search(r'"iv"\s*:\s*"([0-9a-fA-F]{32})"', _kay)
+        _sl3 = re.search(r'"salt"\s*:\s*"([0-9a-fA-F]{64,})"', _kay)
+        _k3 = re.search(r'"k"\s*:\s*"([A-Za-z0-9+/=]{40,})"', _kay)
+        if _ct3 and _iv3 and _sl3 and _k3 and "dizipal" in (taban or ""):
+            from cryptography.hazmat.primitives.ciphers import Cipher as _C3, algorithms as _A3, modes as _M3
+            _kk = _h3.pbkdf2_hmac("sha512", _k3.group(1).encode(), bytes.fromhex(_sl3.group(1)), 999, 32)
+            _dc3 = _C3(_A3.AES(_kk), _M3.CBC(bytes.fromhex(_iv3.group(1)))).decryptor()
+            _pt3 = _dc3.update(_b3.b64decode(_ct3.group(1))) + _dc3.finalize()
+            _pt3 = _pt3[:-_pt3[-1]].decode("utf-8", "ignore").strip()
+            if _pt3.startswith("//"):
+                _pt3 = "https:" + _pt3
+            if "dplayer82" in _pt3:
+                _ifr = s.get(_pt3, headers={"Referer": taban}, timeout=25)
+                if _ifr.status_code < 400:
+                    _dh = _ifr.text
+                    _hj = _dh.find("NP_CONFIG")
+                    if _hj >= 0:
+                        _obj, _ = _j3.JSONDecoder().raw_decode(_dh[_dh.find("{", _hj):])
+                        _mst3 = _obj["sources"][0]["master"]
+                        _p3 = _pichive_master_from_iframe(_dh, s)
+                        if _p3 and _p3 not in out:
+                            out.append(_p3)
+                        # dogrudan master'i denemek icin (p ekli) _p3 master&p=.. doner
+    except Exception:
+        pass
+
     # --- 2026-12-17: SetFilmIzle -> admin-ajax get_video_url -> setplay.skin ---
     #   setplay HTML: SPG.cerceve("b2","<b64>","<b64>") XOR -> fastplay URL
     #   fastplay HTML: SPG_A{sp,spT} + STF_KOPRU.src -> master.txt
@@ -784,6 +822,10 @@ def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_desen
         # ister; jetfilmizle sayfasini referer vermek 403 donduruyor.
         if "pichive.online" in a:
             ref = "https://four.pichive.online/"
+        elif "dplayer82.site" in a:
+            # * 2026-12-18: dplayer82 nm.php/nl.php + p: Referer MUTLAKA iframe.php URL'i olmali
+            # * (taban sayfa referer'i -> 404; iframe referer'i -> 200).
+            ref = "https://sn.dplayer82.site/"
         elif "erikkalinina1994.workers.dev" in a:
             ref = "https://videopark.top/"
         else:

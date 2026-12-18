@@ -593,6 +593,17 @@ class DiziPalOriginal : MainAPI() {
             return false
         }
 
+        // * 2026-12-18 OLCUM (canli): sn.dplayer82.site NM_CONFIG'i aldi,
+        // *   gate PoW cozuldu ama nm.php 404 dondu. KOK NEDEN: nm.php/nl.php, gate "p"
+        // *   dogru olsa bile Referer MUTLAKA iframe.php URL'i olmak istiyor.
+        // *   taban sayfa (dizipal bolum) Referer'i -> HTTP 404 / 0 bayt;
+        // *   iframe.php Referer'i -> HTTP 200 master 2403 B + varyant 210781 B + TS 0x47.
+        // *   Bu yuzden dplayer82 isteklerinde referer'i iframe URL'i yapiyoruz;
+        // *   diger durumlarda davranis ayni kalir. (Referer'in v= token'i onemsiz:
+        // *   https://sn.dplayer82.site/ ve https://sn.dplayer82.site/iframe.php da 200.)
+        val dplayerReferer = if (iframeUrl.contains("dplayer82.site")) iframeUrl else referer
+        if (dplayerReferer != referer) Log.d("DiziPalOriginal", "--> dplayer referer iframe URL'e cevrildi")
+
         // * 2026-11-03 OLCUM: dplayer82.site/multiplayer.php artik NP_CONFIG uretmiyor.
         // * Yeni yuk (361 KB) dogrudan player scripti + "apiUrl" / "sources:[{file:...}]":
         // *   apiUrl: https://dplayer82.site/source2.php?v=UzFsMDZ...
@@ -617,7 +628,7 @@ class DiziPalOriginal : MainAPI() {
 
         // * Son sans: iframe'i extractora ver
         Log.w("DiziPalOriginal", "--> kaynak cikarilamadi, extractora devrediliyor")
-        DizipalPlayer().getUrl(iframeUrl, referer, subtitleCallback, callback)
+        DizipalPlayer().getUrl(iframeUrl, dplayerReferer, subtitleCallback, callback)
         return true
     }
 
@@ -941,16 +952,25 @@ class DiziPalOriginal : MainAPI() {
         val n = gate?.optString("n")?.trim().orEmpty()
         if (n.isEmpty()) return null
 
-        // * SALT'i HTML'deki String.fromCharCode(...) dizisinden coz; yoksa sabit.
-        var salt = "tMzzedOZui"
+        // * 2026-12-18 OLCUM (canli, sn.dplayer82.site): NP_GATE kurali DEGISTI.
+        // *   iframe'in icine gomulu gercek kod:
+        // *     function(_cd,_yyq){var _wvzh=String.fromCharCode(50,115,54,75,52,104,103,74,75,89);
+        // *       for(var _th=0;_th<1e8;_th++){var _qws=_th.toString(10);
+        // *         if((_yyq(_wvzh+_cd+'.'+_qws)[7]>>>20)===0)return _qws;}return "";}
+        // *   Yani: SHA-256( SALT + n + "." + p ), word[7] >>> 20 == 0.
+        // *   (ESKI v127: SHA-256(p + "|" + SALT + "|" + n), ayni esik -> 404!)
+        // *   SALT (String.fromCharCode) her sayfada degisebilir: HTML'den okunur.
+        // *   n=gate.n, p ONDALIK (toString(10)).
+        // *   Olculen: p=3415 -> master 200 2403 B, varyant 200, TS segment 0x47.
+        var salt = "2s6K4hgJKY"
         try {
             if (html != null) {
-                val m = Regex("""_bmuq\s*=\s*String\.fromCharCode\(([\d,\s]+)\)""").find(html)
+                val m = Regex("""var\s+\w+\s*=\s*String\.fromCharCode\(([\d,\s]+)\)""").find(html)
+                    ?: Regex("""String\.fromCharCode\(([\d,\s]+)\)""").find(html)
                 val kodlar = m?.groupValues?.get(1)
                     ?.split(",")?.mapNotNull { it.trim().toIntOrNull() }
                 if (!kodlar.isNullOrEmpty()) {
                     salt = kodlar.joinToString("") { it.toChar().toString() }
-                    Log.d("DiziPalOriginal", "--> gate SALT HTML'den okundu: \"$salt\"")
                 }
             }
         } catch (e: Exception) {
@@ -958,17 +978,29 @@ class DiziPalOriginal : MainAPI() {
         }
 
         val ozet = java.security.MessageDigest.getInstance("SHA-256")
-        for (i in 0 until 5_000_000) {
-            val aday = i.toString()               // * toString(10) -> ONDALIK (36 taban DEGIL)
-            val h = ozet.digest("$aday|$salt|$n".toByteArray(Charsets.UTF_8))
-            // * JS'te ee(...)[7] = 8. 32-bit kelime = ozet[28..32]
+        for (i in 0 until 30_000_000) {
+            val aday = i.toString()
+            // * YENI bicim: SALT + n + "." + p
+            val h = ozet.digest("$salt$n.$aday".toByteArray(Charsets.UTF_8))
             val kelime7 = ((h[28].toInt() and 0xFF) shl 24) or
                           ((h[29].toInt() and 0xFF) shl 16) or
                           ((h[30].toInt() and 0xFF) shl 8)  or
                            (h[31].toInt() and 0xFF)
-            // * JS >>> 20 isaretsiz kaydirma; ust 20 bit sifirsa sonuc 0 olur.
             if ((kelime7 ushr 20) == 0) {
                 Log.d("DiziPalOriginal", "--> gate: n=$n p=$aday (i=$i, salt=$salt)")
+                return aday
+            }
+        }
+        // * ESKI bicim (geriye uyum): SHA-256(p + "|" + SALT + "|" + n)
+        for (i in 0 until 5_000_000) {
+            val aday = i.toString()
+            val h = ozet.digest("$aday|$salt|$n".toByteArray(Charsets.UTF_8))
+            val kelime7 = ((h[28].toInt() and 0xFF) shl 24) or
+                          ((h[29].toInt() and 0xFF) shl 16) or
+                          ((h[30].toInt() and 0xFF) shl 8)  or
+                           (h[31].toInt() and 0xFF)
+            if ((kelime7 ushr 20) == 0) {
+                Log.d("DiziPalOriginal", "--> gate (eski bicim): n=$n p=$aday")
                 return aday
             }
         }
@@ -989,6 +1021,9 @@ class DiziPalOriginal : MainAPI() {
     // * tarafindan master uzerinden zaten cozulur).
     private suspend fun masterVaryantlari(master: String, iframeUrl: String): List<String> {
         val varyantlar = mutableListOf<String>()
+        // * 2026-12-18: dplayer82.site (sn.dplayer82.site) nm.php/nl.php, gate p dogru olsa bile
+        // *   Referer MUTLAKA iframe.php URL'i olmak ister; taban sayfa referer'i -> 404.
+        // *   sn.dplayer82.site kok URL'i da 200 kabul ediyor; iframe URL'i en guvenlisi.
         // * 2026-11-10: gate proof ("&p=") master'da var; varyant URL'lerine de TASINMALI.
         // * Master: ".../nm.php?v=XXX&p=7183" -> varyant: ".../nl.php?v=YYY" + "&p=7183"
         val gateP = Regex("""[&?]p=([^&]+)""").find(master)?.groupValues?.get(1)
