@@ -82,6 +82,10 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
     # 2026-12-17: fastplay (SetFilmIzle) manifestleri x-sp header'i ister (tek kullanimlik).
     _fb = _fastplay_sp.get("url")
     _hdr = {"Referer": referer} if referer else {}
+    if "hotlinger.com" in url:
+        # * 2026-12-21 SelcukFlix: hotlinger master/sonrasi yalniz kendi origin Referer'i
+        # * ile 200 (dizin sayfasini referer vermek 404 donduruyor).
+        _hdr["Referer"] = "https://" + urlparse(url).netloc + "/"
     if ek_header:
         _hdr.update(ek_header)
     if "fastplay.mom" in url:
@@ -124,6 +128,10 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
         # 2026-12-16: pichive (SelcukFlix + Dizilla) master/varyant da kendi referer'ini ister.
         if "pichive.online" in url:
             alt_ref = "https://four.pichive.online/"
+        elif "hotlinger.com" in url:
+            # * 2026-12-21 SelcukFlix: bazi filmlerin iframe'i sn.hotlinger.com (pichive degil).
+            # * four.pichive.online referer'i burada 404; kendi origin'i 200.
+            alt_ref = "https://" + urlparse(url).netloc + "/"
         elif "fastplay.mom" in url:
             alt_ref = "https://fastplay.mom/"
         elif "video.twimg.com" in url:
@@ -150,6 +158,9 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
         # 2026-12-15: videopark workers.dev segmentleri de Referer videopark.top ister.
         if "pichive.online" in url:
             seg_ref = "https://four.pichive.online/"
+        elif "hotlinger.com" in url:
+            # * 2026-12-21: hotlinger master/varyant/segment hepsi kendi origin Referer'ini ister.
+            seg_ref = "https://" + urlparse(url).netloc + "/"
         elif "erikkalinina1994.workers.dev" in url:
             seg_ref = "https://videopark.top/"
         elif "video.twimg.com" in url:
@@ -554,7 +565,8 @@ def _ozel_zincirler(html, taban, s):
             _pt = _pt[:-_pt[-1]].decode("utf-8", "ignore").strip()
             if _pt.startswith("//"):
                 _pt = "https:" + _pt
-            if "pichive" in _pt:
+            if "pichive" in _pt or "hotlinger" in _pt:
+                # * 2026-12-21: enc bazen sn.hotlinger.com iframe'i veriyor (ayni NP_GATE).
                 _r = s.get(_pt, headers={"Referer": "https://selcukflix.app/"}, timeout=25)
                 if _r.status_code < 400:
                     _m = _pichive_master_from_iframe(_r.text, s)

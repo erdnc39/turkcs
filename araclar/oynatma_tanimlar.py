@@ -36,8 +36,10 @@ TANIMLAR = {
                         detay=r'(https://www\.setfilmizle\.ltd/film/[a-z0-9\-]+)',
                         bolum=None),
     # * 2026-12-16: ilk kart telifli olabilir (enc/sources yok). Somut bir film sabitle.
+    # * 2026-12-21: eski sabit /film/mouse/izle katalogdan dusmus (0 eslesme -> YANLIS NEGATIF).
+    # * Kategori /film/<slug>/izle kartlari verir; ilk kart dizi bolumu olabilir, film karti sec.
     'SelcukFlix': dict(main='https://selcukflix.app', yol='/film-izle',
-                       detay=r'href="(/film/mouse/izle)"', bolum=None),
+                       detay=r'href="(/film/(?![^"/]*bolum)[a-z0-9\-]+/izle)"', bolum=None),
     # 2026-12-16: dizilla.now -> dizilla.la (yeni Next.js app-router tasarim)
     'Dizilla': dict(main='https://dizilla.la', yol='/tum-bolumler',
                     detay=r'href="(/[a-z0-9\-]+-\d+-sezon-\d+-bolum[^"]*)"',
@@ -54,9 +56,12 @@ TANIMLAR = {
                          detay=r'href="(/diziler/[a-z0-9\-]+\.html)"',
                          bolum=None),
     # --- 2026-12-15: mainPage olcumu ile duzeltilenler -----------------------
+    # * 2026-12-21: filmmodu.cafe sayfalari kart/linkleri MUTLAK https://filmmodu2.live/film/<slug>
+    # * olarak basiyor (filmmodu.cafe/film/... sitede 0 eslesiyor -> YANLIS NEGATIF).
+    # * Eklenti href.contains("/film/") ile ayni karti alir; filmmodu2.live detayinda data-pv var.
     'FilmModu': dict(main='https://filmmodu.cafe',
                      yol='/filmler',
-                     detay=r'href="(https://filmmodu\.cafe/film/[a-z0-9\-]+)"',
+                     detay=r'href="(https://filmmodu2\.live/film/[a-z0-9\-]+)"',
                      bolum=None),
     'JetFilmizle': dict(main='https://jetfilmizle.eu', yol='/saglayici/netflix',
                         detay=r'(https?://[^"\'\s<>]*?/film/[a-z0-9\-]+)',

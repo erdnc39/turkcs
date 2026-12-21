@@ -481,6 +481,13 @@ class SelcukFlix : MainAPI() {
             val p = npGateCoz(iframeHtml, gateN)
             val master = if (p.isNotEmpty()) "$masterBase&p=$p" else masterBase
 
+            // * 2026-12-21: enc bazen pichive yerine sn.hotlinger.com iframe'i veriyor
+            // * (29 filmden 2'si: parayi-bulduk, kara-murat-olum-emri). NP_GATE ayni,
+            // * ama master/varyant/segment yalniz KENDI origin'inin Referer'i ile 200
+            // * (four.pichive.online referer'i hotlinger'da 404). Origin iframe URL'sinden
+            // * alinir; pichive icin deger eskisiyle ayni kalir.
+            val iframeOrigin = Regex("""^https?://[^/]+""").find(iframe)?.value ?: "https://four.pichive.online"
+
             callback.invoke(
                 newExtractorLink(
                     source = this.name,
@@ -488,9 +495,9 @@ class SelcukFlix : MainAPI() {
                     url    = master,
                     type   = ExtractorLinkType.M3U8
                 ) {
-                    this.referer = "https://four.pichive.online/"
+                    this.referer = "$iframeOrigin/"
                     this.headers = mapOf(
-                        "Referer" to "https://four.pichive.online/",
+                        "Referer" to "$iframeOrigin/",
                         "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                     )
                     quality = Qualities.Unknown.value
