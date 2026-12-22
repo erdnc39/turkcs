@@ -423,9 +423,16 @@ def _ozel_zincirler(html, taban, s):
                 for tip in ("dublaj", "altyazili"):
                     rj = s.post(taban.rsplit("/film/", 1)[0] + "/jetplayer",
                                 data={"film_id": fid.group(1), "source_index": "0", "player_type": tip},
+                                # * 2026-12-22: /jetplayer Origin/Accept/UA eksik POST'ta
+                                # * 403 "Erisim engellendi." -> 0 aday (eklenti degil, prover kusuru).
                                 headers={"X-Requested-With": "XMLHttpRequest",
                                          "Content-Type": "application/x-www-form-urlencoded",
-                                         "Referer": taban}, timeout=25)
+                                         "Referer": taban,
+                                         "Origin": "https://jetfilmizle.uk",
+                                         "Accept": "text/html, */*; q=0.01",
+                                         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                                       "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                                       "Chrome/120.0.0.0 Safari/537.36"}, timeout=25)
                     if rj.status_code < 400:
                         vp = re.search(r"src='([^']*videopark\.top[^']+)'", rj.text)
                         if vp:
