@@ -179,7 +179,69 @@ class DiziPalOriginal : MainAPI() {
         "${mainUrl}/anime"                         to "Anime",
     )
 
+    // * 2026-12-24 AKŞAM OLCUMU (dizipal1611.com): sayfa HTML'lerinin TAMAMI Cloudflare managed
+    // * challenge donduruyor (403 cf-mitigated: challenge; Chrome 131/157, curl, python,
+    // * Googlebot hepsi 403). Gercek Chrome JS'i cozup 200 aliyor; eklentinin WebView yolu
+    // * cihazda uzun surebilir. AMA site kendi genel Atom beslemelerini challenge'siz sunuyor:
+    // *   /feed/episodes -> 200, 100 bolum; /feed/series -> 100 dizi; /feed/movies -> 100 film.
+    // * Asagidaki liste once bu acik beslemeden doldurulur; boylece kategori basliklari
+    // * altinda icerik hemen gelir. Besleme calismazsa eski HTML yolu aynen denenir.
+    private fun feedKartlari(xml: String, feedYolu: String): List<SearchResponse> {
+        val sonuc = mutableListOf<SearchResponse>()
+        val bloklar = Regex("""<entry>(.*?)</entry>""", RegexOption.DOT_MATCHES_ALL).findAll(xml)
+        for (b in bloklar) {
+            val e = b.groupValues[1]
+            val link = Regex("""<link\s+href="([^"]+)"""", RegexOption.DOT_MATCHES_ALL).find(e)
+                ?.groupValues?.get(1)?.trim() ?: continue
+            if (!link.startsWith(mainUrl)) continue
+            val ham = Regex("""<title>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</title>""", RegexOption.DOT_MATCHES_ALL)
+                .find(e)?.groupValues?.get(1)?.trim().orEmpty()
+            if (ham.isEmpty()) continue
+            var baslik = ham.removePrefix("Dizipal ").trim()
+            baslik = when {
+                baslik.contains(" 1080P ") -> baslik.substringBefore(" 1080P ").trim()
+                baslik.contains(" 720P ") -> baslik.substringBefore(" 720P ").trim()
+                baslik.contains(" izle") -> baslik.substringBefore(" izle").trim()
+                else -> baslik
+            }
+            if (baslik.isEmpty()) continue
+            val poster = Regex("""<link\s+rel="enclosure"[^>]+href="([^"]+)"""")
+                .find(e)?.groupValues?.get(1)?.trim()
+            val bolumMu = link.contains("/bolum/") || feedYolu.contains("episodes")
+            if (bolumMu) {
+                sonuc.add(newMovieSearchResponse(baslik, link, TvType.Movie) { this.posterUrl = poster })
+            } else if (link.contains("/movies/")) {
+                sonuc.add(newMovieSearchResponse(baslik, link, TvType.Movie) { this.posterUrl = poster })
+            } else {
+                sonuc.add(newTvSeriesSearchResponse(baslik, link, TvType.TvSeries) { this.posterUrl = poster })
+            }
+        }
+        return sonuc
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // * 2026-12-24: once challenge'siz genel besleme (tum ana kategoriler).
+        if (page <= 1) {
+            val entity = request.data
+            val feedYolu = when {
+                entity.contains("/yeni-eklenen-dizi-bolumler") || entity.contains("/yeni-eklenen-bolumler") -> "/feed/episodes"
+                entity.contains("/yabanci-dizi-izle") || entity.endsWith("/diziler") -> "/feed/series"
+                entity.contains("/film-izle") || entity.endsWith("/filmler") -> "/feed/movies"
+                else -> null
+            }
+            if (feedYolu != null) {
+                try {
+                    val xml = app.get("$mainUrl$feedYolu", timeout = 15000, headers = getHeaders(mainUrl)).text
+                    val kartlar = feedKartlari(xml, feedYolu)
+                    if (kartlar.isNotEmpty()) {
+                        Log.d("DiziPalOriginal", "getMainPage: $feedYolu -> ${kartlar.size} kart (acik besleme)")
+                        return newHomePageResponse(request.name, kartlar, hasNext = false)
+                    }
+                } catch (e: Exception) {
+                    Log.w("DiziPalOriginal", "acik besleme alinamadi ($feedYolu): ${e.message}")
+                }
+            }
+        }
         // * 2026-12-18 ACIK DERS (kullanici: "sadece kategori basliklari var, icerik yok"):
         // *   Next.js site 2026-12'de /series/<slug> ve /movies/<slug> yollarina gecti.
         // *   Eski posterKarti() yalniz "/dizi/" veya "/film/" iceren href'leri kabul ediyordu
@@ -358,6 +420,20 @@ class DiziPalOriginal : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
+        // * 2026-12-24: 1611'de tum HTML arama uclari Cloudflare challenge (403). Acik
+        // * beslemelerden (dizi 100 + film 100 + bolum 100) baslik eslesmesiyle arama.
+        // * Eslesme yoksa challenge arayan eski HTML yoluna dusulur.
+        val q = query.trim().lowercase(java.util.Locale("tr", "TR"))
+        if (q.isNotEmpty()) {
+            val beslemeSonuc = mutableListOf<SearchResponse>()
+            for (fy in listOf("/feed/series", "/feed/movies", "/feed/episodes")) {
+                try {
+                    val xml = app.get("$mainUrl$fy", timeout = 15000, headers = getHeaders(mainUrl)).text
+                    beslemeSonuc.addAll(feedKartlari(xml, fy).filter { it.name.lowercase(java.util.Locale("tr", "TR")).contains(q) })
+                } catch (_: Exception) {}
+            }
+            if (beslemeSonuc.isNotEmpty()) return beslemeSonuc.distinctBy { it.url }
+        }
         // * 2026-11-03: /?s= ARAMA YAPMIYOR (Next.js 404 + "popular" listesi donuyor).
         // * Dogru uc: /arama-yap?s=<kelime>
         // * 2026-11-27: arama da challenge'a takilabilir -> 45s + hata yerine bos liste.
