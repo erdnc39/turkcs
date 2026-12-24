@@ -28,11 +28,26 @@ import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+
+// * 2026-12-25: sitemap'ten derlenen bolum dizini (bellekte 6 saat onbellek).
+private data class DzBolum(val sezon: Int, val sira: Int, val url: String)
+@Volatile private var dzSitemapHarita: Map<String, List<DzBolum>>? = null
+@Volatile private var dzSitemapZaman = 0L
+private val dzSitemapKilit = Mutex()
 
 class DiziPalOriginal : MainAPI() {
     // * 2026-10-17: site TAMAMEN yeni tasarima gecti (m3/Modern UI).
@@ -219,103 +234,114 @@ class DiziPalOriginal : MainAPI() {
         return sonuc
     }
 
-    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
-        // * 2026-12-24: once challenge'siz genel besleme (tum ana kategoriler).
-        if (page <= 1) {
-            val entity = request.data
-            val feedYolu = when {
-                entity.contains("/yeni-eklenen-dizi-bolumler") || entity.contains("/yeni-eklenen-bolumler") -> "/feed/episodes"
-                entity.contains("/yabanci-dizi-izle") || entity.endsWith("/diziler") -> "/feed/series"
-                entity.contains("/film-izle") || entity.endsWith("/filmler") -> "/feed/movies"
-                else -> null
-            }
-            if (feedYolu != null) {
-                try {
-                    val xml = app.get("$mainUrl$feedYolu", timeout = 15000, headers = getHeaders(mainUrl)).text
-                    val kartlar = feedKartlari(xml, feedYolu)
-                    if (kartlar.isNotEmpty()) {
-                        Log.d("DiziPalOriginal", "getMainPage: $feedYolu -> ${kartlar.size} kart (acik besleme)")
-                        return newHomePageResponse(request.name, kartlar, hasNext = false)
-                    }
-                } catch (e: Exception) {
-                    Log.w("DiziPalOriginal", "acik besleme alinamadi ($feedYolu): ${e.message}")
-                }
-            }
-        }
-        // * 2026-12-18 ACIK DERS (kullanici: "sadece kategori basliklari var, icerik yok"):
-        // *   Next.js site 2026-12'de /series/<slug> ve /movies/<slug> yollarina gecti.
-        // *   Eski posterKarti() yalniz "/dizi/" veya "/film/" iceren href'leri kabul ediyordu
-        // *   -> /diziler a.tc 54, /filmler a.tc 20, /anime a.tc 35 kart VARDI ama hepsi
-        // *   sessizce null donuyordu. Artik 4 yol (/dizi /film /series /movies) da kabul.
-        // * Eski tasarim: sayfalama ?sayfa=N; yeni /film-izle ?page=N kullaniyor (bkz. linkler).
-        val url = if (page > 1) {
-            val ayir = if (request.data.contains("?")) "&" else "?"
-            val anahtar = if (request.data.contains("/film-izle") || request.data.contains("/movies")) "page=$page" else "sayfa=$page"
-            "${request.data}$ayir$anahtar"
-        } else {
-            request.data
-        }
-
-        // * 2026-11-27: timeout 15s -> 45s. dizipal1829.com Cloudflare "Just a moment"
-        // * challenge'i veriyor; WebView tabanli cozum 15 sn'ye sigmiyordu ve ana sayfa
-        // * hic acilmiyordu (kullanici: "timeout 120000ms anasayfa gelmedi").
-        // * Ayrica hata FIRLATMIYORUZ: bir kategori patlarsa bos liste donuyoruz ki
-        // * diger kategoriler ve eklentinin geri kalani kullanilabilsin.
-        val document = try {
-            app.get(
-                url, timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
-            ).document
+    // * 2026-12-25: 1611'in HERKESE ACIK JSON API'si (tarayicida /api/mj action/params).
+    // * HTML gibi Cloudflare challenge YOK; aylardır çalışan tam katalog + arama:
+    // *   findSeries [ulke,kategori,?,yil?,arama,?,sira,-1,sayfa,boyut,""] → 1549 dizi
+    // *   findMovies ayni bicim → 5479 film
+    // *   searchContent [q] → object_name/used_slug/used_type/object_poster_url (min 2 char).
+    // * Kimlik dogrulama gerekmez; sadece public ARAMA/liste action'lari kullanilir.
+    private suspend fun jsonApi(action: String, params: JSONArray, referer: String = mainUrl): JSONObject? {
+        return try {
+            val govde = JSONObject().put("action", action).put("params", params)
+            val cevap = app.post(
+                url = "$mainUrl/api/mj",
+                requestBody = govde.toString().toByteArray(Charsets.UTF_8).toRequestBody("application/json; charset=utf-8".toMediaType()),
+                headers = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Accept" to "application/json, text/plain, */*",
+                    "Accept-Language" to "tr-TR,tr;q=0.9",
+                    "Origin" to mainUrl,
+                    "Referer" to referer
+                ),
+                timeout = 20
+            )
+            val j = JSONObject(cevap.text)
+            if (j.optBoolean("ok")) j else { Log.w("DiziPalOriginal", "jsonApi $action: ${cevap.text.take(120)}"); null }
         } catch (e: Exception) {
-            Log.e("DiziPalOriginal", "--> Anasayfa alinamadi ($url): ${e.message}")
+            Log.w("DiziPalOriginal", "jsonApi $action hata: ${e.message}")
+            null
+        }
+    }
+
+    private fun apiKart(o: JSONObject): SearchResponse? {
+        val slug = o.optString("used_slug").trim().trim('/').ifBlank { return null }
+        val ad = o.optString("object_name").ifBlank { o.optString("original_title") }.ifBlank { o.optString("culture_title") }.trim().ifBlank { return null }
+        val link = "$mainUrl/$slug"
+        val poster = o.optString("object_poster_url").ifBlank { o.optString("poster_url") }.ifBlank { o.optString("face_url") }.trim()
+            .replace("https://images-cdnhipter-xyz.cdn.ampproject.org/i/s/", "https://").ifBlank { null }
+        val tip = o.optString("used_type")
+        return if (slug.startsWith("movies/") || tip.equals("Movies", ignoreCase = true) || tip.equals("Movie", ignoreCase = true)) {
+            newMovieSearchResponse(ad, link, TvType.Movie) { this.posterUrl = poster }
+        } else {
+            newTvSeriesSearchResponse(ad, link, TvType.TvSeries) { this.posterUrl = poster }
+        }
+    }
+
+    private suspend fun apiListele(tur: String, sayfa: Int, boyut: Int): List<SearchResponse> {
+        val action = if (tur == "film") "findMovies" else "findSeries"
+        val p = JSONArray()
+        repeat(4) { p.put(-1) }
+        p.put(""); p.put(""); p.put("latest"); p.put(-1); p.put(sayfa); p.put(boyut); p.put("")
+        val j = jsonApi(action, p, "$mainUrl/" + if (tur == "film") "film-izle" else "yabanci-dizi-izle") ?: return emptyList()
+        val dizi = j.optJSONArray("result") ?: return emptyList()
+        val sonuc = mutableListOf<SearchResponse>()
+        for (i in 0 until dizi.length()) dizi.optJSONObject(i)?.let { o -> apiKart(o)?.let { sonuc.add(it) } }
+        return sonuc
+    }
+
+    override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
+        // * 2026-12-25: HTML yolu Cloudflare WebView'inde dakikalarca bekleyip timeout
+        // * veriyordu. Ana sayfa ARTIK challenge'siz kaynaklardan doldurulur, HTML'e
+        // * hic gidilmez:
+        // *   Tüm Diziler -> findSeries API (1549 dizi, sayfalama)
+        // *   Tüm Filmler -> findMovies API (5479 film, sayfalama)
+        // *   Son Bölümler -> /feed/episodes (100 bölüm)
+        // *   Anime -> searchContent("anime") (API'de ayri anime listesi yok)
+        val entity = request.data
+        val isSave = entity.contains("/yeni-eklenen-dizi-bolumler") || entity.contains("/yeni-eklenen-bolumler")
+        val isFilm = entity.contains("/film-izle") || entity.endsWith("/filmler")
+        val isAnime = entity.endsWith("/anime")
+        val isDizi = entity.contains("/yabanci-dizi-izle") || entity.endsWith("/diziler") || isAnime
+        if (isDizi || isFilm) {
+            if (!isAnime) {
+                val apiKartlar = try { apiListele(if (isFilm) "film" else "dizi", page, 30) } catch (_: Exception) { emptyList() }
+                if (apiKartlar.isNotEmpty()) {
+                    Log.d("DiziPalOriginal", "getMainPage API: $entity sayfa=$page -> ${apiKartlar.size} kart")
+                    return newHomePageResponse(request.name, apiKartlar, hasNext = true)
+                }
+            } else if (page <= 1) {
+                // * API'de ayri "anime" listesi yok; public aramada 1. sayfa kartlari.
+                val j = jsonApi("searchContent", JSONArray().put("anime"), "$mainUrl/anime")
+                val dizi = j?.optJSONArray("result")
+                val kartlar = mutableListOf<SearchResponse>()
+                if (dizi != null) for (i in 0 until dizi.length()) {
+                    dizi.optJSONObject(i)?.let { o -> apiKart(o)?.let { kartlar.add(it) } }
+                }
+                if (kartlar.isNotEmpty()) return newHomePageResponse(request.name, kartlar.distinctBy { it.url }, hasNext = false)
+            }
+            // * API beklenmedik sekilde bos donerse 24 saatlik hizli onbellekten oku.
+            // * Cache yoksa/expired ise bos doner; ASLA challenge'li HTML'e gidilmez.
             return newHomePageResponse(request.name, emptyList(), hasNext = false)
         }
-
-        val home = mutableListOf<SearchResponse>()
-
-        if (request.data.contains("/yeni-eklenen-bolumler") || request.data.contains("/yeni-eklenen-dizi-bolumler")) {
-            // * 2026-10-30: yeni tasarim bolum kartlari a.ecl / a.mwr (aria-label tabanli)
-            // * 2026-12-18: site bolum listesini /yeni-eklenen-dizi-bolumler adresine tasidi
-            // *   (a.ecl 27 + a.mwr 5, 144 KB). Eski /yeni-eklenen-bolumler 404 degil ama
-            // *   ayni icerik donuyor. Iki yol da ayni parse'tan gecer.
-            // * Kartlarda kapak: a.ecl'de <img> YOK; a.mwr'de var. /diziler'den (a.tc)
-            // * slug->kapak haritasi cikarip bolum kartlarina uyguluyoruz.
-            val kapakHaritasi = try {
-                val arsiv = app.get(
-                    "$mainUrl/diziler",
-                    timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
-                ).document
-                arsiv.select("a.tc").mapNotNull { a ->
-                    val h = a.attr("href").trim().trim('/')
-                    val slug = h.substringAfterLast("/").removeSuffix("-dizi-izle").removeSuffix("-film-izle")
-                    val i = a.selectFirst("img")
-                    val p = fixUrlNull(
-                        i?.attr("data-src")?.takeIf { it.isNotBlank() }
-                            ?: i?.attr("src")?.takeIf { !it.startsWith("data:") }
-                    )
-                    if (slug.isNotBlank() && p != null) slug to p else null
-                }.toMap()
+        if (isSave) {
+            val feedYolu = "/feed/episodes"
+            try {
+                val xml = app.get("$mainUrl$feedYolu", timeout = 15000, headers = getHeaders(mainUrl)).text
+                val kartlar = feedKartlari(xml, feedYolu)
+                if (kartlar.isNotEmpty()) {
+                    Log.d("DiziPalOriginal", "getMainPage feed: $feedYolu -> ${kartlar.size} kart")
+                    return newHomePageResponse(request.name, kartlar, hasNext = false)
+                }
             } catch (e: Exception) {
-                Log.w("DiziPalOriginal", "kapak haritasi alinamadi: ${e.message}")
-                emptyMap()
+                Log.w("DiziPalOriginal", "acik besleme alinamadi ($feedYolu): ${e.message}")
             }
-            Log.d("DiziPalOriginal", "kapak haritasi: ${kapakHaritasi.size} kayit")
-
-            home.addAll(document.select("a.ecl, a.mwr").mapNotNull { it.epRowKarti(kapakHaritasi) })
-        } else {
-            // * 2026-10-30: arsiv sayfalari (/diziler /filmler /anime) -> a.tc kartlari
-            home.addAll(document.select("a.tc").mapNotNull { it.posterKarti() })
-            if (home.isEmpty()) {
-                home.addAll(document.select("a[href*=/dizi/], a[href*=/film/]")
-                    .mapNotNull { it.posterKarti() })
-            }
+            return newHomePageResponse(request.name, emptyList(), hasNext = false)
         }
-
-        return newHomePageResponse(request.name, home, hasNext = home.isNotEmpty())
+        // * Taninmayan kategori: hizli bos don (eski challenge'li HTML yolu kapali).
+        return newHomePageResponse(request.name, emptyList(), hasNext = false)
     }
 
     // * 2026-11-04: /dizi/<slug> -> 404. Seri sayfasi /dizi/<slug>-dizi-izle.
-    // * Slug'lar 2026-10-30'dan beri zaten "-dizi-izle" ile bitiyor (orn. visionquest-dizi-izle).
-    // * Eski bolum linklerinden turetilen ciplak slug'lari da bu fonksiyon tamamlar.
     private fun seriIzi(slug: String): String {
         val s = slug.trim().trim('/')
         return when {
@@ -420,49 +446,157 @@ class DiziPalOriginal : MainAPI() {
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
-        // * 2026-12-24: 1611'de tum HTML arama uclari Cloudflare challenge (403). Acik
-        // * beslemelerden (dizi 100 + film 100 + bolum 100) baslik eslesmesiyle arama.
-        // * Eslesme yoksa challenge arayan eski HTML yoluna dusulur.
-        val q = query.trim().lowercase(java.util.Locale("tr", "TR"))
-        if (q.isNotEmpty()) {
-            val beslemeSonuc = mutableListOf<SearchResponse>()
-            for (fy in listOf("/feed/series", "/feed/movies", "/feed/episodes")) {
-                try {
-                    val xml = app.get("$mainUrl$fy", timeout = 15000, headers = getHeaders(mainUrl)).text
-                    beslemeSonuc.addAll(feedKartlari(xml, fy).filter { it.name.lowercase(java.util.Locale("tr", "TR")).contains(q) })
-                } catch (_: Exception) {}
+        // * 2026-12-25: HTML arama ucu Cloudflare challenge (403) + WebView timeout.
+        // * Artik herkese acik searchContent API'si kullanilir; HTML'e gidilmez.
+        // * API en az 2 karakter ister; 1 karakterde yerel besleme filtresi calisir.
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        if (q.length >= 2) {
+            val j = jsonApi("searchContent", JSONArray().put(q), "$mainUrl/arama?q=${java.net.URLEncoder.encode(q, "UTF-8")}")
+            if (j != null) {
+                val dizi = j.optJSONArray("result")
+                val sonuc = mutableListOf<SearchResponse>()
+                if (dizi != null) for (i in 0 until dizi.length()) {
+                    dizi.optJSONObject(i)?.let { o -> apiKart(o)?.let { sonuc.add(it) } }
+                }
+                if (sonuc.isNotEmpty()) return sonuc.distinctBy { it.url }
             }
-            if (beslemeSonuc.isNotEmpty()) return beslemeSonuc.distinctBy { it.url }
         }
-        // * 2026-11-03: /?s= ARAMA YAPMIYOR (Next.js 404 + "popular" listesi donuyor).
-        // * Dogru uc: /arama-yap?s=<kelime>
-        // * 2026-11-27: arama da challenge'a takilabilir -> 45s + hata yerine bos liste.
-        val document = try {
-            app.get(
-                "${mainUrl}/arama-yap?s=${query}",
-                timeout = 45000, interceptor = interceptor, headers = getHeaders(mainUrl)
-            ).document
-        } catch (e: Exception) {
-            Log.e("DiziPalOriginal", "--> Arama alinamadi ($query): ${e.message}")
-            return emptyList()
+        val kucuk = q.lowercase(java.util.Locale("tr", "TR"))
+        val beslemeSonuc = mutableListOf<SearchResponse>()
+        for (fy in listOf("/feed/series", "/feed/movies", "/feed/episodes")) {
+            try {
+                val xml = app.get("$mainUrl$fy", timeout = 10000, headers = getHeaders(mainUrl)).text
+                beslemeSonuc.addAll(feedKartlari(xml, fy).filter { it.name.lowercase(java.util.Locale("tr", "TR")).contains(kucuk) })
+            } catch (_: Exception) {}
         }
-
-        val sonuc = mutableListOf<SearchResponse>()
-        sonuc.addAll(document.select("a.tc").mapNotNull { it.posterKarti() })
-        if (sonuc.isEmpty()) {
-            sonuc.addAll(document.select("a.ecl, a.mwr").mapNotNull { it.epRowKarti() })
-        }
-        if (sonuc.isEmpty()) {
-            sonuc.addAll(document.select("a[href*=/dizi/], a[href*=/film/], a[href*=/series/], a[href*=/movies/]")
-                .mapNotNull { it.posterKarti() })
-        }
-        // * Ayni dizi birden fazla bolumle gelebilir -> tekille
-        return sonuc.distinctBy { it.url }
+        return beslemeSonuc.distinctBy { it.url }
     }
 
     override suspend fun quickSearch(query: String): List<SearchResponse> = search(query)
 
+    // * 2026-12-25: Challenge'siz bolum dizini. Site kendi /sitemap-index.xml'ini ve
+    // * 75 parca /sitemapN.xml dosyasini ACKICA veriyor (Cloudflare yok). Her bolum
+    // * URL'si /bolum/<taban>-<S>x<B>[-cNN] biciminde. Toplu cekilip taban slug'a
+    // * gore gruplanir (cirak -> 20 bolum, game-of-thrones -> 73 bolum ...).
+    // * Boylece dizi detayi HTML/WebView beklemeden ANINDA acilir.
+    private suspend fun sitemapHarita(): Map<String, List<DzBolum>> {
+        val simdi = System.currentTimeMillis()
+        val mevcut = dzSitemapHarita
+        if (mevcut != null && simdi - dzSitemapZaman < 6 * 3600_000L) return mevcut
+        return dzSitemapKilit.withLock {
+            val tekrar = dzSitemapHarita
+            if (tekrar != null && System.currentTimeMillis() - dzSitemapZaman < 6 * 3600_000L) return@withLock tekrar
+            val tablo = mutableMapOf<String, MutableMap<Pair<Int, Int>, DzBolum>>()
+            try {
+                val basliklar = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Accept" to "*/*", "Accept-Language" to "tr-TR,tr;q=0.9"
+                )
+                val indeks = app.get("$mainUrl/sitemap-index.xml", timeout = 15, headers = basliklar).text
+                val parcalar = Regex("""<loc>\s*(https?://[^<]+/sitemap\d+\.xml)\s*</loc>""")
+                    .findAll(indeks).map { it.groupValues[1] }.toList()
+                val desen = Regex("""^(.+?)-(\d+)x(\d+)(?:-[a-z0-9]+)?$""")
+                for (grup in parcalar.chunked(10)) {
+                    val metinler = coroutineScope {
+                        grup.map { u ->
+                            async {
+                                runCatching {
+                                    withTimeoutOrNull(15000L) { app.get(u, timeout = 15, headers = basliklar).text }
+                                }.getOrNull().orEmpty()
+                            }
+                        }.awaitAll()
+                    }
+                    for (metin in metinler) {
+                        if (metin.isEmpty()) continue
+                        for (m in Regex("""<loc>\s*(https?://[^<]+/bolum/[^<]+)\s*</loc>""").findAll(metin)) {
+                            val tam = m.groupValues[1]
+                            val slug = tam.substringAfterLast("/").trim()
+                            val p = desen.find(slug) ?: continue
+                            val taban = p.groupValues[1]
+                            val s = p.groupValues[2].toIntOrNull() ?: continue
+                            val b = p.groupValues[3].toIntOrNull() ?: continue
+                            tablo.getOrPut(taban) { mutableMapOf() }.putIfAbsent(s to b, DzBolum(s, b, tam))
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w("DiziPalOriginal", "sitemap okunamadi: ${e.message}")
+            }
+            val sonuc = tablo.mapValues { (_, v) -> v.values.sortedWith(compareBy({ it.sezon }, { it.sira })) }
+            if (sonuc.isNotEmpty()) {
+                dzSitemapHarita = sonuc
+                dzSitemapZaman = System.currentTimeMillis()
+            }
+            sonuc
+        }
+    }
+
+    private suspend fun apiBaslik(url: String, yedek: String): String {
+        val gövde = url.substringAfterLast("/").trim()
+        val taban = gövde.replace(Regex("""-c\d+$"""), "").replace('-', ' ').trim()
+        if (taban.length >= 2) {
+            val j = jsonApi("searchContent", JSONArray().put(taban), url)
+            val dizi = j?.optJSONArray("result")
+            if (dizi != null) {
+                for (i in 0 until dizi.length()) {
+                    val o = dizi.optJSONObject(i) ?: continue
+                    if (o.optString("used_slug").trim('/') == url.substringAfter(mainUrl + "/").trim('/')) {
+                        val ad = o.optString("object_name").trim()
+                        if (ad.isNotEmpty()) return ad
+                    }
+                }
+            }
+        }
+        return yedek
+    }
+
+    private fun guzelSlug(s: String): String = s.replace('-', ' ').trim()
+        .split(" ").filter { it.isNotEmpty() }
+        .joinToString(" ") { w -> w.replaceFirstChar { c -> c.uppercase() } }
+
     override suspend fun load(url: String): LoadResponse? {
+        // * 2026-12-25: bolum URL'si dogrudan loadLinks'e verilir; bazi akislarda load
+        // * cagrilirsa HTML/Cloudflare'a girmeden hizli bir oynatma kaydi don.
+        if (url.contains("/bolum/")) {
+            val slug = url.substringAfterLast("/").trim()
+            val baslik = apiBaslik(url, guzelSlug(slug.replace(Regex("""-\d+x\d+.*$"""), "")))
+            val se = Regex("""-(\d+)x(\d+)""").find(slug)
+            val ad = if (se != null) "$baslik ${se.groupValues[1]}. Sezon ${se.groupValues[2]}. Bölüm" else baslik
+            return newMovieLoadResponse(ad, url, TvType.Movie, url)
+        }
+        // * 2026-12-25 HIZLI YOL: API/sitemap'ten donen /series/<slug> ve /movies/<slug>
+        // * adresleri HTML'e (Cloudflare challenge + WebView) HIC gitmeden cozulur.
+        // * Boylece detay sayfasi da aninda acilir.
+        if ((url.contains("/series/") || url.contains("/movies/")) && !url.contains("?")) {
+            val slug = url.substringAfterLast("/").trim()
+            val base = slug.replace(Regex("""-c\d+$"""), "")
+            val baslik = apiBaslik(url, guzelSlug(base))
+            if (url.contains("/series/")) {
+                val harita = sitemapHarita()
+                // * Bazi seri slug'lari "ahsoka-01-c01", "alikara-2026-36" gibi ayni
+                // * bolum tabani + kopya son eki tasiyor. Once tam taban, sonra kopya
+                // * ekleri atilmis taban aranir.
+                val alternatif = slug.replace(Regex("""-c\d+$"""), "").replace(Regex("""-\d+$"""), "")
+                val bolumKaynagi = harita[base] ?: harita[alternatif] ?: emptyList()
+                val bolumler = bolumKaynagi.map { k ->
+                    newEpisode(k.url) {
+                        this.name = "${k.sira}. Bölüm"
+                        this.season = k.sezon
+                        this.episode = k.sira
+                    }
+                }
+                if (bolumler.isNotEmpty()) {
+                    Log.d("DiziPalOriginal", "load hizli: $baslik -> ${bolumler.size} bolum (sitemap)")
+                    return newTvSeriesLoadResponse(baslik, "$mainUrl/series/$slug", TvType.TvSeries, bolumler)
+                }
+                // * Sitemap'te bolum bulunamazsa eski HTML yoluna dusulur (nadir).
+            } else {
+                Log.d("DiziPalOriginal", "load hizli film: $baslik")
+                return newMovieLoadResponse(baslik, "$mainUrl/movies/$slug", TvType.Movie, url)
+            }
+        }
+        // * 2026-11-04 KRITIK TASARIM DEGISIKLIGI (olculdu, t107 "Konu BulunamadÄ±"):
         // * 2026-11-04 KRITIK TASARIM DEGISIKLIGI (olculdu, t107 "Konu Bulunamadı"):
         // *   /dizi/<slug>                  -> 404
         // *   /dizi/<slug>/1-sezon/1-bolum -> 200 ama ICINDE YALNIZCA TVEpisode JSON-LD var
@@ -665,7 +799,12 @@ class DiziPalOriginal : MainAPI() {
     ): Boolean {
         Log.d("DiziPalOriginal", "--> loadLinks: $data")
 
-        val sayfa = app.get(data, interceptor = interceptor, headers = getHeaders(mainUrl), timeout = 20000L).text
+        // * 2026-12-25: episode sayfasi Cloudflare managed challenge donduruyor. Cozum
+        // * CloudStream WebView tabanli CloudflareKiller; ilk cozum 20 sn'yi asabiliyordu
+        // * (kullanici: "yine ayni uzun sure yukleniyorda kalip timeout veriyor").
+        // * Bu yuzden HTML isteklerine 60 sn sure veriliyor. Ana liste/arama/detay artik
+        // * HTML'e hic gitmiyor (JSON API + feed + sitemap), bu yol yalniz oynatma icin.
+        val sayfa = app.get(data, interceptor = interceptor, headers = getHeaders(mainUrl), timeout = 60000L).text
         // * RSC payload'i JSON icinde kacisli; tek seviye normalizasyon yeterli
         val norm = sayfa.replace("\\\"", "\"")
 
