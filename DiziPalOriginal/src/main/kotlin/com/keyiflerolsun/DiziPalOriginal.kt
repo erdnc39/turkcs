@@ -115,9 +115,12 @@ class DiziPalOriginal : MainAPI() {
     // *   getHeaders(mainUrl) ESKI host'u Referer/Origin olarak gonderiyordu. Challenge
     // *   cozuldukten sonra da yanlis Referer kaldigi icin dogrulama dusuyordu.
     // * 1831/1830/1829 bu makineden TLS RST (SNI DPI), 1832/1833 sadece yonlendirme.
-    override var mainUrl              = "https://dizipal1834.com"
+    // * 2026-12-24 KULLANICI + CANLI OLCUM: dizipal1834 TLS RST (olu). Guncel adres
+    // *   dizipal1611.com. Kullanici Chrome'unda gercek video oynadi; ayni gun public
+    // *   HTML/JS zincirinden sifre cozulup ilk segment MPEG-TS 0x47 dogrulandi.
+    override var mainUrl              = "https://dizipal1611.com"
     // * Yedek: eski adres. Adres geri donerse tek satir degisiklikle geri alinir.
-    private val yedekAdres            = "https://dizipal1832.com"
+    private val yedekAdres            = "https://dizipal1606.com"
     override var name                 = "DiziPalOriginal"
     override val hasMainPage          = true
     override var lang                 = "tr"
@@ -1010,6 +1013,22 @@ class DiziPalOriginal : MainAPI() {
         val n = gate?.optString("n")?.trim().orEmpty()
         if (n.isEmpty()) return null
 
+        // * 2026-12-24 OLCUM (dizipal1611.com -> sn.dplayer82.site): NP_GATE yine degisti.
+        // *   Artik sabit bicim yok; iframe'e gomulu gercek JS okunup uygulanir:
+        // *     function(A,B){var S=String.fromCharCode(...);
+        // *       for(var i=0;i<1e8;i++){var p=i.toString(10);
+        // *         if((B(A+':'+S+':'+p)[7]>>>20)===0)return p;}}
+        // *   Ornek: A="O_n5kULu_sCC", S="QYKrLJkaNu" -> p=11759 (SHA-256(n+':'+salt+':'+p),
+        // *   ozet[7]>>>20 == 0, ondalik p). p'siz master 404 0 bayt; p ile master 2404 B.
+        // *   Once bu dinamik cozucu denenir; eski sabit kurallar yedek olarak kalir.
+        try {
+            if (html != null) {
+                dinamikGateCoz(n, html)?.let { return it }
+            }
+        } catch (e: Exception) {
+            Log.w("DiziPalOriginal", "--> dinamik gate cozulemedi: ${e.message}")
+        }
+
         // * 2026-12-18 OLCUM (canli, sn.dplayer82.site): NP_GATE kurali DEGISTI.
         // *   iframe'in icine gomulu gercek kod:
         // *     function(_cd,_yyq){var _wvzh=String.fromCharCode(50,115,54,75,52,104,103,74,75,89);
@@ -1063,6 +1082,77 @@ class DiziPalOriginal : MainAPI() {
             }
         }
         Log.w("DiziPalOriginal", "--> gate cozulemedi (n=$n), ham master denenecek")
+        return null
+    }
+
+    // * 2026-12-24: iframe'deki window.NP_GATE fonksiyonunun gercek ifadesini uygular.
+    // *   Desteklenen bicim: B(A + ':' + S + ':' + p) veya baska '+' birlesimi;
+    // *   ayraclar tirnakli sabit, S=String.fromCharCode(...), p=i.toString(taban);
+    // *   esik [kelime]>>>20 == 0 ya da [kelime]&4095 == 0. Donus: ondalik/tabanli p.
+    private fun dinamikGateCoz(n: String, html: String): String? {
+        val fn = Regex(
+            """window\.NP_GATE\s*=\s*function\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*\{(.*?)\}\s*;""",
+            RegexOption.DOT_MATCHES_ALL
+        ).find(html) ?: return null
+        val nParam = fn.groupValues[1]
+        val cagriAdi = fn.groupValues[2]
+        val kod = fn.groupValues[3]
+        val saltVar = Regex("""var\s+(\w+)\s*=\s*String\.fromCharCode\(\s*([\d,\s]+)\)""").find(kod)
+            ?: return null
+        val salt = saltVar.groupValues[2].split(",").mapNotNull { it.trim().toIntOrNull() }
+            .joinToString("") { it.toChar().toString() }
+        val pVar = Regex("""var\s+(\w+)\s*=\s*(\w+)\.toString\(\s*(\d+)\s*\)""").find(kod)
+            ?: return null
+        val pAdi = pVar.groupValues[1]
+        val taban = pVar.groupValues[3].toIntOrNull()?.takeIf { it == 10 || it == 36 } ?: return null
+        val cagri = Regex(
+            """\b""" + cagriAdi + """\s*\(\s*([^()]+?)\s*\)\s*\[\s*(\d+)\s*\]\s*(?:>>>\s*(\d+)|&\s*(\d+))"""
+        ).find(kod) ?: return null
+        val ifade = cagri.groupValues[1]
+        val kelime = cagri.groupValues[2].toIntOrNull() ?: return null
+        val kaydir = cagri.groupValues[3].toIntOrNull()
+        val maske = cagri.groupValues[4].toIntOrNull()
+        if (kelime < 0 || kelime > 7) return null
+        val parcalar = ifade.split("+").map { it.trim() }.map { parca ->
+            when {
+                parca == nParam -> "N"
+                parca == saltVar.groupValues[1] -> "S"
+                parca == pAdi -> "P"
+                parca.length >= 2 && (
+                    (parca.startsWith("\"") && parca.endsWith("\"")) ||
+                    (parca.startsWith("'") && parca.endsWith("'"))
+                ) -> "L:" + parca.substring(1, parca.length - 1)
+                else -> return null
+            }
+        }
+        val ozet = java.security.MessageDigest.getInstance("SHA-256")
+        for (i in 0 until 30_000_000) {
+            val p = i.toString(taban)
+            val sb = StringBuilder()
+            for (parca in parcalar) {
+                when {
+                    parca == "N" -> sb.append(n)
+                    parca == "S" -> sb.append(salt)
+                    parca == "P" -> sb.append(p)
+                    else -> sb.append(parca.removePrefix("L:"))
+                }
+            }
+            val h = ozet.digest(sb.toString().toByteArray(Charsets.UTF_8))
+            val ofs = kelime * 4
+            val w = ((h[ofs].toInt() and 0xFF) shl 24) or
+                    ((h[ofs + 1].toInt() and 0xFF) shl 16) or
+                    ((h[ofs + 2].toInt() and 0xFF) shl 8) or
+                    (h[ofs + 3].toInt() and 0xFF)
+            val gecerli = when {
+                kaydir != null -> (w ushr kaydir) == 0
+                maske != null -> (w and maske) == 0
+                else -> false
+            }
+            if (gecerli) {
+                Log.d("DiziPalOriginal", "--> dinamik gate: n=$n p=$p (i=$i, taban=$taban, kelime=$kelime)")
+                return p
+            }
+        }
         return null
     }
 
