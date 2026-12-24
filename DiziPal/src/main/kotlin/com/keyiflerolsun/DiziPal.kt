@@ -81,7 +81,12 @@ class DiziPal : MainAPI() {
     // * "https://dizipal1.rest" idi; o adres hala ayakta ama farkli bir tasarim sunuyor,
     // * bu yuzden mainUrl guncel siteye alindi. Eski tasarim secicileri + yeni tasarim
     // * secicileri birlikte korunuyor (her ikisi de desteklenir).
-    override var mainUrl              = "https://dizipal2168.com"
+    // * 2026-12-24 AKŞAM: dizipal2168.com TLS RST veriyor (ölçüldü, curl 000).
+    // * Kullanıcının verdiği güncel adres dizipal2169.com: eski tasarım aynen sürüyor
+    // * (/bolumler a.episode-list-item 24, /diziler /filmler ul.content-grid>li 24,
+    // * /platform/netflix 20, /kategori/bilim-kurgu 20, /ajax-search?q=over JSON 7).
+    // * v143'te adres 2168'de kalınca kategori başlıkları geliyor, içerik gelmiyordu.
+    override var mainUrl              = "https://dizipal2169.com"
     override var name                 = "DiziPal"
     override val hasMainPage          = true
     override var lang                 = "tr"
