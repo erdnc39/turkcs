@@ -99,6 +99,9 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
         # * 2026-12-23 DiziPal 2168 (formationfeed CDN): varyant/segment Referer + Origin ister.
         _hdr["Referer"] = "https://formationfeed.net/"
         _hdr["Origin"] = "https://formationfeed.net"
+    if "imgstood.com" in url:
+        # * 2026-12-24 DiziPal imgstood (FirePlayer YVM): Referer imgstood origin'i.
+        _hdr["Referer"] = "https://imgstood.com/"
     try:
         r = s.get(url, headers=_hdr, timeout=30, stream=True)
     except Exception as e:
@@ -444,7 +447,23 @@ def _ozel_zincirler(html, taban, s):
                     _v = (_cfgjson.get("config") or {}).get("v")
                 except Exception:
                     pass
-                if _v:
+                if _v and "imgstood.com/video/" in _v:
+                    # * 2026-12-24: bazi bolumlerde config.v = imgstood.com/video/<id> (FirePlayer YVM).
+                    # * embed GET 404; gercek link POST /player/index.php?data=<id>&do=getVideo
+                    # * (hash=<id>, r=<referer>) -> JSON securedLink = .../cdn/hls/<hash>/master.m3u8?<token>.
+                    _vid = _v.split("/video/")[1].split("?")[0].split("/")[0]
+                    try:
+                        _rj2 = s.post("https://imgstood.com/player/index.php?data=%s&do=getVideo" % _vid,
+                                      data={"hash": _vid, "r": taban},
+                                      headers={"Referer": _v, "X-Requested-With": "XMLHttpRequest",
+                                               "Accept": "*/*", "User-Agent": UA}, timeout=25)
+                        _j2 = _rj2.json()
+                        _sl = (_j2.get("securedLink") or "").replace("\\/", "/")
+                        if _sl and _sl not in out:
+                            out.append(_sl)
+                    except Exception:
+                        pass
+                elif _v:
                     _re = s.get(_v, headers={"Referer": taban, "User-Agent": UA}, timeout=25)
                     _m = re.search(r'''sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+\.m3u8.*?)["']''', _re.text) \
                         or re.search(r'''file\s*:\s*["']([^"']+\.m3u8.*?)["']''', _re.text)
@@ -964,6 +983,9 @@ def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_desen
             ref = "https://sn.dplayer82.site/"
         elif "erikkalinina1994.workers.dev" in a:
             ref = "https://videopark.top/"
+        elif "imgstood.com/cdn/" in a:
+            # * 2026-12-24 DiziPal imgstood (FirePlayer YVM): master/varyant/segment Referer'i.
+            ref = "https://imgstood.com/"
         else:
             ref = hedef_url
         bayt, kanit, seg, hata = manifestten_segment(s, a, ref)

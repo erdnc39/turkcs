@@ -867,6 +867,50 @@ class DiziPal : MainAPI() {
             }
         }
 
+        // * 2026-12-24: bazi bolumlerde config.v = https://imgstood.com/video/<id> (FirePlayer YVM).
+        // * Olculen zincir: POST /player/index.php?data=<id>&do=getVideo (hash=<id>, r=<referer>)
+        // * -> JSON securedLink = https://imgstood.com/cdn/hls/<hash>/master.m3u8?<token>
+        // * -> varyant (858 #EXTINF) -> ilk segment 3797224 B, ilk bayt 0x47, 188x20198 -> MPEG-TS.
+        // * (dizipal2168.com 5. sezon 1. bolum ornegi; embed sayfa GET'i 404/YVM donduruyor.)
+        if (embedUrl.contains("imgstood.com")) {
+            val videoId = embedUrl.substringAfterLast("/video/").substringBefore("?").substringBefore("/").trim()
+            if (videoId.isEmpty()) return false
+            val imgApi = app.post(
+                url = "https://imgstood.com/player/index.php?data=$videoId&do=getVideo",
+                referer = embedUrl,
+                headers = mapOf(
+                    "User-Agent" to userAgent,
+                    "X-Requested-With" to "XMLHttpRequest",
+                    "Accept" to "*/*"
+                ),
+                data = mapOf("hash" to videoId, "r" to data)
+            )
+            val securedLink = Regex(""""securedLink"\s*:\s*"([^"]+)"""")
+                .find(imgApi.text)?.groupValues?.getOrNull(1)?.replace("\\/", "/")
+            if (securedLink.isNullOrBlank()) {
+                Log.e("DZP", "imgstood API yanitindan securedLink cikarilamadi (HTTP ${imgApi.code})")
+                return false
+            }
+            val finalM3u8Url = fixUrl(securedLink)
+            Log.d("DZP", "imgstood M3U8 » $finalM3u8Url")
+            callback.invoke(
+                newExtractorLink(
+                    source = this.name,
+                    name = "Dizipal (imgstood)",
+                    url = finalM3u8Url,
+                    type = ExtractorLinkType.M3U8
+                ) {
+                    referer = embedUrl
+                    headers = mapOf(
+                        "Referer" to "https://imgstood.com/",
+                        "User-Agent" to userAgent
+                    )
+                    quality = Qualities.Unknown.value
+                }
+            )
+            return true
+        }
+
         val embedSource = app.get(
             url = embedUrl,
             referer = data,
