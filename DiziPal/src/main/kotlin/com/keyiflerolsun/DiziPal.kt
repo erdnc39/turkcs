@@ -77,7 +77,11 @@ class DiziPal : MainAPI() {
     // * referer/cerez kaybettigi icin dogrudan son adres kullaniliyor.
     // ! CloudStream'in gomulu "dizipal" eklentisi hala dizipal.rest kullaniyor; o BASKA bir site
     // ! degil, ayni servisin farkli adi. Buradaki eklenti kendi adresini kullanmaya devam eder.
-    override var mainUrl              = "https://dizipal1.rest"
+    // * 2026-12-23: guncel site dizipal2168.com (eski tasarim geri geldi). Eski deger
+    // * "https://dizipal1.rest" idi; o adres hala ayakta ama farkli bir tasarim sunuyor,
+    // * bu yuzden mainUrl guncel siteye alindi. Eski tasarim secicileri + yeni tasarim
+    // * secicileri birlikte korunuyor (her ikisi de desteklenir).
+    override var mainUrl              = "https://dizipal2168.com"
     override var name                 = "DiziPal"
     override val hasMainPage          = true
     override var lang                 = "tr"
@@ -281,6 +285,8 @@ class DiziPal : MainAPI() {
     private fun Element.filmTitle(): String? =
         this.selectFirst("h1.detail-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
             ?: this.selectFirst("h1.series-title, h1.movie-title")?.text()?.trim()
+            // * 2026-12-23 (dizipal2168.com): film sayfasinda <h1 class="film-title">
+            ?: this.selectFirst("h1.film-title")?.text()?.trim()?.takeIf { it.isNotBlank() }
 
     private fun Element.filmYil(): Int? =
         this.selectFirst("div.series-meta-mobile")?.text()?.let { Regex("(19|20)\\d{2}").find(it)?.value?.toIntOrNull() }
@@ -576,8 +582,12 @@ class DiziPal : MainAPI() {
                 val epName = anchor.selectFirst("div.detail-episode-title")?.text()?.trim() ?: return@mapNotNull null
 
                 // Format: "1. Sezon 1. Bölüm" -> Regex ile güvenli parse işlemi
+                // * 2026-12-23 (dizipal2168.com): subtitle ARTIK yalniz "1. Bölüm"; sezon bilgisi
+                // * baslikta ("Stranger Things 1. Sezon 1. Bölüm"). Eski kod yalniz subtitle'a
+                // * baktigi icin season/episode null geliyordu -> sezonlar karisik goruluyordu.
+                // * Once baslik+subtitle birlikte, olmazsa yalniz baslik denenir (eski yol korunur).
                 val subtitle = anchor.selectFirst("div.detail-episode-subtitle")?.text()?.trim() ?: ""
-                val match = Regex("""(\d+)\.\s*[Ss]ezon\s*(\d+)\.\s*[Bb]ölüm""").find(subtitle)
+                val match = Regex("""(\d+)\.\s*[Ss]ezon\s*(\d+)\.\s*[Bb]ölüm""").find("$epName $subtitle")
 
                 val epSeason = match?.groupValues?.getOrNull(1)?.toIntOrNull()
                 val epEpisode = match?.groupValues?.getOrNull(2)?.toIntOrNull()

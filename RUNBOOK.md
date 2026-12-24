@@ -51,7 +51,7 @@ MPEG-TS ilk bayt `0x47` (188'in katı), düz MP4 `ftyp`, fMP4 `moof+mdat`, MKV E
 
 | Kayıt | Durum | Yorum |
 |---|---|---|
-| DiziPal | video bayti yok (1 aday) | Üyelik dışı sayfada `fakeplayer/poster`, boş `episodesData` — **hesap kapısı**, eklenti hatası değil |
+| DiziPal | (düzeltildi v142) | **Üyelik kapısı DEĞİL** (eski yanlış teşhis, 2026-12-23 düzeltildi). Güncel adres kullanıcının verdiği `https://dizipal2168.com` (eski tasarım); `dizipal1.rest` bayat/farklı tasarım. Bölüm sayfası Googlebot UA / Chrome+Sec-Fetch ister; `#videoContainer[data-cfg]` → `/ajax-player-config` → `formationfeed.net/i?v=...` → master → `_n/index-v1-a1.m3u8` → MPEG-TS. `imgstood.com/video/<id>` veren bölümler henüz çözülmedi |
 | Sinewix | 0 aday (API) | Site imzalı istek istiyor (`signed_request_rejected`) |
 | SezonlukDizi | 0 aday | Oynatıcı JS ile kuruluyor |
 | InatBox | protokol hatası | Kapsam dışı bırakılmıştı, dokunma |

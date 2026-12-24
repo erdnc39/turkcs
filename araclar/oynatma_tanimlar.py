@@ -20,8 +20,10 @@ TANIMLAR = {
     'DiziMom': dict(main='https://ddizimom.biz', yol='/diziler',
                     detay=r'(https://ddizimom\.biz/dizi/[a-z0-9\-]+)',
                     bolum=r'href="([^"]*sezon-\d+/bolum-\d+[^"]*)"'),
-    'DiziPal': dict(main='https://dizipal1.rest', yol='/bolumler',
-                    detay=r'(https://dizipal1\.rest/dizi/[^"]*bolum[^"]*)',
+    # * 2026-12-23: guncel site dizipal2168.com (eski tasarim). /bolumler kartlari
+    # * /bolum/<slug>-<S>-sezon-<B>-bolum; oynatma Bootcap data-cfg + ajax-player-config.
+    'DiziPal': dict(main='https://dizipal2168.com', yol='/bolumler',
+                    detay=r'href="(https://dizipal2168\.com/bolum/[^"]+)"',
                     bolum=None),
     'Ddizi': dict(main='https://www.ddizi.tel', yol='/yeni-eklenenler8',
                   detay=r'(https://www\.ddizi\.tel/diziler/\d+/[a-z0-9\-]+)',

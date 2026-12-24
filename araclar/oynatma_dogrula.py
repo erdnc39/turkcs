@@ -95,6 +95,10 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
     if "video.twimg.com" in url:
         # * 2026-12-17 (Ddizi): twitter master/varyant ddizi referer'iyle 403; twitter ile 200
         _hdr["Referer"] = "https://twitter.com/"
+    if "superadjacentsoddenly" in url:
+        # * 2026-12-23 DiziPal 2168 (formationfeed CDN): varyant/segment Referer + Origin ister.
+        _hdr["Referer"] = "https://formationfeed.net/"
+        _hdr["Origin"] = "https://formationfeed.net"
     try:
         r = s.get(url, headers=_hdr, timeout=30, stream=True)
     except Exception as e:
@@ -163,6 +167,8 @@ def manifestten_segment(s, url, referer, derinlik=0, ek_header=None):
             seg_ref = "https://" + urlparse(url).netloc + "/"
         elif "erikkalinina1994.workers.dev" in url:
             seg_ref = "https://videopark.top/"
+        elif "superadjacentsoddenly" in url:
+            seg_ref = "https://formationfeed.net/"
         elif "video.twimg.com" in url:
             seg_ref = "https://twitter.com/"
         else:
@@ -410,6 +416,46 @@ def _ozel_zincirler(html, taban, s):
                                 mr = re.search(r'"cm"\s*:\s*"([^"]+)"', y)
                                 if mr and mr.group(1) not in out:
                                     out.append(mr.group(1))
+        except Exception:
+            pass
+
+    # --- DiziPal (2026-12-23, dizipal2168.com eski tasarim): bolum sayfasinda
+    #     #videoContainer[data-cfg] -> POST /ajax-player-config {cfg} (PHPSESSID + _ct cerezi
+    #     -> {"success":true,"config":{"v":"https://formationfeed.net/i?v=..."}}
+    #     -> embed sources.file master -> varyant (_,..._n/index-v1-a1.m3u8) -> segment MPEG-TS.
+    #     Sonraki istekler Googlebot UA + formationfeed Referer/Origin ister.
+    if "data-cfg" in html:
+        try:
+            import json as _jd
+            _cfg = re.search(r'id="videoContainer"[^>]*data-cfg="([^"]+)"', html) \
+                or re.search(r'data-cfg="([^"]+)"[^>]*id="videoContainer"', html)
+            _kok = re.match(r"^(https?://[^/]+)", taban)
+            if _cfg and _kok and "dizipal" in taban:
+                _kok = _kok.group(1)
+                _cj = "; ".join("%s=%s" % (c.name, c.value) for c in s.cookies)
+                _rj = s.post(_kok + "/ajax-player-config", data={"cfg": _cfg.group(1)},
+                             headers={"X-Requested-With": "XMLHttpRequest",
+                                      "Referer": taban,
+                                      "Accept": "application/json, text/javascript, */*; q=0.01",
+                                      "Cookie": _cj}, timeout=25)
+                _v = None
+                try:
+                    _cfgjson = _rj.json()
+                    _v = (_cfgjson.get("config") or {}).get("v")
+                except Exception:
+                    pass
+                if _v:
+                    _re = s.get(_v, headers={"Referer": taban, "User-Agent": UA}, timeout=25)
+                    _m = re.search(r'''sources\s*:\s*\[\s*\{\s*file\s*:\s*["']([^"']+\.m3u8.*?)["']''', _re.text) \
+                        or re.search(r'''file\s*:\s*["']([^"']+\.m3u8.*?)["']''', _re.text)
+                    if _m:
+                        _ex = _m.group(1)
+                        if "master.m3u8" in _ex:
+                            _k = _ex.split("/master.m3u8")[0]
+                            _yol, _, _dosya = _k.rpartition("/")
+                            _ex = _yol + "/" + _dosya.split("_,")[0] + "_n/index-v1-a1.m3u8"
+                        if _ex not in out:
+                            out.append(_ex)
         except Exception:
             pass
 
@@ -864,6 +910,27 @@ def oynat_olc(eklenti, main_url, detay_yolu=None, detay_deseni=None, bolum_desen
         sonuc["hata"] = "detay acilmadi: " + type(e).__name__
         sonuc["sure"] = round(time.time() - bas, 1)
         return sonuc
+
+    # * 2026-12-23: DiziPal (dizipal2168.com) bolum sayfasi tarayici disi istege 3 KB'lik
+    # * "Erisim dogrulanıyor" sayfasi doner; gercek sayfa (data-cfg) Googlebot UA veya
+    # * Chrome+Sec-Fetch-Dest ile gelir. Prover varsayilan Chrome'u 3 KB aliyordu -> 0 aday.
+    if "dizipal" in (detay or "") and ("Erişim doğrulanıyor" in dh or "data-cfg" not in dh):
+        # * 2026-12-23: Bu sayfa OTURUMA bagli: Chrome'un dogrulama oturumunda gelen PHPSESSID
+        # * ile sonradan Googlebot istegi atinca ajax {"success":false} donuyor. Bu yuzden
+        # * TEMIZ bir oturumla (Googlebot UA / Chrome+Sec-Fetch) basilanir.
+        for _hd in ({"User-Agent": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"},
+                    {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+                     "Sec-Fetch-Dest": "document", "Sec-Fetch-Mode": "navigate"}):
+            try:
+                _st = _s()
+                _st.headers.update(_hd)
+                _al = _st.get(detay, timeout=25)
+                if "data-cfg" in _al.text:
+                    dh = _al.text
+                    s = _st
+                    break
+            except Exception:
+                pass
 
     hedef_html, hedef_url = dh, detay
     if bolum_deseni:
