@@ -816,7 +816,10 @@ def _adaylar(html, taban, s=None):
         #     icinde videojs kaynagi olarak storage.diziyou.love/episodes/<id>/play.m3u8 var.
         #     Oynatma sayfasi HTML'inde iframe var -> burada icini acip m3u8'i al.
         for u in list(tek):
-            if "/player/" in u and u.endswith(".html"):
+            # * 2026-12-25: iframe src artik "player/<id>.html?next=..." sorgu parametresi
+            # * tasiyor; eski endswith(".html") bu yuzden hic eslesmiyordu ->
+            # * DiziYou "video bayti yok (1 aday)" YANLIS NEGATIF. ".html" icermesi yeter.
+            if "/player/" in u and ".html" in u:
                 try:
                     rp = s.get(u, headers={"Referer": taban}, timeout=25)
                     if rp.status_code < 400:
