@@ -133,9 +133,13 @@ class DiziPalOriginal : MainAPI() {
     // * 2026-12-24 KULLANICI + CANLI OLCUM: dizipal1834 TLS RST (olu). Guncel adres
     // *   dizipal1611.com. Kullanici Chrome'unda gercek video oynadi; ayni gun public
     // *   HTML/JS zincirinden sifre cozulup ilk segment MPEG-TS 0x47 dogrulandi.
-    override var mainUrl              = "https://dizipal1611.com"
-    // * Yedek: eski adres. Adres geri donerse tek satir degisiklikle geri alinir.
-    private val yedekAdres            = "https://dizipal1606.com"
+    // * 2026-12-25 aksam: dizipal1611.com artik 301 -> dizipal1612.com. Eski base'e
+    // * yapilan POST /api/mj 301 aliyor; varsayilan redirect takibi POST'u GET'e cevirdigi
+    // * icin 405 bos govde donuyordu ("Calismiyor"). 1612'de public API + feed + sitemap
+    // * aynen calisiyor (findSeries 1550, findMovies 5480, search 9, feed 100 entry).
+    override var mainUrl              = "https://dizipal1612.com"
+    // * Eski adresler: 1611 -> 1612'ye 301; 1606 eski gecmis yonlendirme. Yalniz not.
+    private val yedekAdres            = "https://dizipal1611.com"
     override var name                 = "DiziPalOriginal"
     override val hasMainPage          = true
     override var lang                 = "tr"
