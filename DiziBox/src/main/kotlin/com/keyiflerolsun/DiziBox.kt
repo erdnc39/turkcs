@@ -216,7 +216,15 @@ class DiziBox : MainAPI() {
         val title   = this.selectFirst("b.series-name")?.text()?.trim()
             ?: titleEl?.text()?.trim()
             ?: this.selectFirst("img")?.attr("alt") ?: return null
-        val imgEl   = this.selectFirst("img.afis") ?: this.selectFirst("img")
+        // * 2026-12-29 CANLI OLCUM (dizibox.live/tum-bolumler): karttaki ilk <img>
+        // *   figure icindeki dil bayragi (altyazi.png, class=language-flag). Afis
+        // *   artik img.afis DEGIL, figure icindeki lazy img[data-src=.../afisler/...].
+        // *   Eski "img.afis ?: img" ilk img'yi (bayragi) poster yapiyordu / bos kaliyordu.
+        val imgEl   = this.selectFirst("img.afis")
+            ?: this.selectFirst("figure img[data-src]")
+            ?: this.selectFirst("img[data-src]")
+            ?: this.selectFirst("figure img")
+            ?: this.selectFirst("img")
         // * 2026-12-16: cihazda "tum gorseller bos". WP lazy-load: src data:image/png;base64
         // *   yer tutucu, gercek afis data-src'de. data: placeholder'lar haric tutulur.
         val imgUrl  = fixUrlNull(
