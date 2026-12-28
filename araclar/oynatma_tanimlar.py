@@ -23,8 +23,9 @@ TANIMLAR = {
     # * 2026-12-23: guncel site dizipal2168.com (eski tasarim). /bolumler kartlari
     # * /bolum/<slug>-<S>-sezon-<B>-bolum; oynatma Bootcap data-cfg + ajax-player-config.
     # * 2026-12-25: plugin v144 mainUrl dizipal2169.com (2168 TLS RST; 2169 eski tasarim).
-    'DiziPal': dict(main='https://dizipal2169.com', yol='/bolumler',
-                    detay=r'href="(https://dizipal2169\.com/bolum/[^"]+)"',
+    # * 2026-12-28: 2169 TLS RST; duyurudaki 2170 canli ve ayni eski tasarim.
+    'DiziPal': dict(main='https://dizipal2170.com', yol='/bolumler',
+                    detay=r'href="(https://dizipal2170\.com/bolum/[^"]+)"',
                     bolum=None),
     'Ddizi': dict(main='https://www.ddizi.tel', yol='/yeni-eklenenler8',
                   detay=r'(https://www\.ddizi\.tel/diziler/\d+/[a-z0-9\-]+)',

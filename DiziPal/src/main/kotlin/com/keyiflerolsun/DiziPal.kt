@@ -86,7 +86,12 @@ class DiziPal : MainAPI() {
     // * (/bolumler a.episode-list-item 24, /diziler /filmler ul.content-grid>li 24,
     // * /platform/netflix 20, /kategori/bilim-kurgu 20, /ajax-search?q=over JSON 7).
     // * v143'te adres 2168'de kalınca kategori başlıkları geliyor, içerik gelmiyordu.
-    override var mainUrl              = "https://dizipal2169.com"
+    // * 2026-12-28: dizipal2169.com TLS RST (10054). Sitedeki duyuru "adresimiz
+    // * Dizipal2170.com olacaktir"; 2170 CANLI (112978 B, ayni eski tasarim):
+    // * /bolumler episode-list-item 24, /diziler + /filmler content-card 24,
+    // * /ajax-search?q=over JSON success, /dizi/cirak detail-episode-item 20.
+    // * 2171/2172/2173 henuz DNS yok.
+    override var mainUrl              = "https://dizipal2170.com"
     override var name                 = "DiziPal"
     override val hasMainPage          = true
     override var lang                 = "tr"
