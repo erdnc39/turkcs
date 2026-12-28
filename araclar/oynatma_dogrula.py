@@ -433,6 +433,22 @@ def _ozel_zincirler(html, taban, s):
             _cfg = re.search(r'id="videoContainer"[^>]*data-cfg="([^"]+)"', html) \
                 or re.search(r'data-cfg="([^"]+)"[^>]*id="videoContainer"', html)
             _kok = re.match(r"^(https?://[^/]+)", taban)
+            if not _cfg and _kok and "dizipal" in taban:
+                # * 2026-12-28 (dizipal2170.com): #videoContainer artik data-cfg degil
+                # * data-k="pk_..." tasiyor. pcfg-init.js: POST /_pi k=<data-k> ->
+                # * {"success":true,"s":<32 hex>} ve bu s ajax-player-config'e cfg olur.
+                _k = re.search(r'id="videoContainer"[^>]*data-k="(pk_[^"]+)"', html, re.S)
+                if _k:
+                    _rpi = s.post(_kok.group(1) + "/_pi", data={"k": _k.group(1)},
+                                  headers={"X-Requested-With": "XMLHttpRequest",
+                                           "Accept": "application/json, text/javascript, */*; q=0.01",
+                                           "Origin": _kok.group(1), "Referer": taban}, timeout=25)
+                    try:
+                        _pij = _rpi.json()
+                        if _pij.get("success") and _pij.get("s"):
+                            _cfg = type("_C", (), {"group": lambda self, n=1: _pij["s"]})()
+                    except Exception:
+                        pass
             if _cfg and _kok and "dizipal" in taban:
                 _kok = _kok.group(1)
                 _cj = "; ".join("%s=%s" % (c.name, c.value) for c in s.cookies)

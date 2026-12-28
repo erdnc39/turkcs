@@ -700,6 +700,44 @@ class DiziPal : MainAPI() {
 
         var configToken = getResponse.document.selectFirst("#videoContainer")?.attr("data-cfg")?.trim()
 
+        val cookies = getResponse.headers.values("Set-Cookie")
+            .mapNotNull { it.split(";").firstOrNull()?.trim()?.takeIf { p -> p.contains("=") } }
+            .distinct()
+            .joinToString("; ")
+            .ifEmpty {
+                getResponse.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            }
+
+
+        // * 2026-12-28 (dizipal2170.com): sayfada #videoContainer artik data-cfg DEGIL
+        // * data-k="pk_..." tasiyor. Site kendi pcfg-init.js'i: POST {kok}/_pi k=<data-k>
+        // * (ayni oturum cerezleri) -> {"success":true,"s":<32 hex>} -> bu s data-cfg yerine
+        // * kullanilir -> /ajax-player-config. Eski data-cfg yolu aynen korunur.
+        var kToken = getResponse.document.selectFirst("#videoContainer")?.attr("data-k")?.trim()
+        if (configToken.isNullOrEmpty() && !kToken.isNullOrEmpty() && kToken.startsWith("pk_")) {
+            try {
+                val piResp = app.post(
+                    url = "$mainUrl/_pi",
+                    data = mapOf("k" to kToken),
+                    referer = data,
+                    headers = mapOf(
+                        "User-Agent"       to botUa,
+                        "X-Requested-With" to "XMLHttpRequest",
+                        "Accept"           to "application/json, text/javascript, */*; q=0.01",
+                        "Origin"           to mainUrl,
+                        "Cookie"           to cookies
+                    )
+                )
+                val piJson = JSONObject(piResp.text)
+                if (piJson.optBoolean("success")) {
+                    configToken = piJson.optString("s").takeIf { it.isNotBlank() }
+                    Log.d("DZP", "_pi data-k -> cfg basarili: ${configToken != null}")
+                }
+            } catch (e: Exception) {
+                Log.w("DZP", "_pi data-k cozulemedi: ${e.message}")
+            }
+        }
+
         if (configToken.isNullOrEmpty()) {
             Log.w("DZP", "Googlebot UA ile data-cfg yok (${getResponse.text.length} B), tarayici setiyle deneniyor")
             getResponse  = app.get(url = data, headers = tarayiciBasliklari)
@@ -712,14 +750,6 @@ class DiziPal : MainAPI() {
             Log.e("DZP", "Sayfadan video config token'ı (data-cfg) alınamadı! (Bootcap challenge asilamadi)")
             return false
         }
-
-        val cookies = getResponse.headers.values("Set-Cookie")
-            .mapNotNull { it.split(";").firstOrNull()?.trim()?.takeIf { p -> p.contains("=") } }
-            .distinct()
-            .joinToString("; ")
-            .ifEmpty {
-                getResponse.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" }
-            }
 
         Log.d("DZP", "Bulunan Token » $configToken")
         Log.d("DZP", "Yakalanan Çerezler » $cookies")
